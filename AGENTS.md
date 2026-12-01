@@ -6,7 +6,7 @@ Link protocol: single source in the laptop repo README (Rutger505/workstation-co
 
 ## Rules
 
-- **Git**: commit + push straight to `main`. Exception: upstream merges in a branch `upstream-vX.Y.Z` + PR (steps in WORKSTATION-CONNECT.md). Remote `upstream` = invent.kde.org.
+- **Git**: no PRs, never commit on `main` itself: branch in a worktree `../workstation-connect-android-<name>`, commit there, then in the main checkout `git pull --ff-only && git merge --no-ff <branch> && git push`. Exception: upstream merges in a branch `upstream-vX.Y.Z` + PR (steps in WORKSTATION-CONNECT.md). Remote `upstream` = invent.kde.org.
 - Our code only in `workstation-connect/` + the marked upstream hooks listed in WORKSTATION-CONNECT.md. Keep own changes in few separate files/commits so upstream merges stay cheap.
 - Never edit upstream strings: "Workstation Connect" rebrand happens at build time in `workstation-connect.gradle`. apply-from scripts can't see AGP classes: load them reflectively; classes implementing AGP API go in `workstation-connect/build-logic` (Gradle 9 rejects them from other classloaders).
 - App id `com.rutger.workstationconnect` (was `com.rutger.wsconnect`: different app to Android), version `v<n>` (versionCode 10000 + n, see WORKSTATION-CONNECT.md), ship the **debug** build (upstream `debug.keystore`). Build of a dirty tree = `-dirty`, publish refuses it: commit first.
