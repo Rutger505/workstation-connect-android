@@ -8,6 +8,16 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -18,7 +28,9 @@ import android.view.WindowManager
 import com.rutger.workstationconnect.AppLog
 import com.rutger.workstationconnect.Diag
 import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.plugins.mousepad.KeyListenerView
 import org.kde.kdeconnect.plugins.mousepad.MousePadPlugin
+import org.kde.kdeconnect_tp.R
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -29,6 +41,9 @@ import kotlin.math.hypot
  * 3-finger tap = calibrate: the next swipe marks "up" (snapped to 90°, saved), so the phone can be
  * held any way round, e.g. sideways with the volume keys under a finger. Screen locked to portrait
  * (manifest) so auto-rotate can't shift the calibration.
+ * Keyboard button (bottom right) toggles the phone keyboard; upstream's [KeyListenerView] turns IME
+ * input into mousepad key packets (text, Enter, Backspace, arrows, Tab, Esc) for the laptop's
+ * focused field. The pad shrinks above the keyboard and keeps working. Back hides the keyboard (IME).
  */
 class TrackpadActivity : Activity() {
 
@@ -46,6 +61,11 @@ class TrackpadActivity : Activity() {
     private var pluginSeen: Boolean? = null
     private var sent = 0
     private var dropped = 0
+    private var keys = 0
+    private lateinit var keyListener: KeyListenerView
+    private lateinit var keyboardButton: ImageButton
+    private var keyboardShown = false
+    private val imm by lazy { getSystemService(InputMethodManager::class.java) }
     private var leftHeld = false
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
@@ -57,19 +77,96 @@ class TrackpadActivity : Activity() {
         deviceId = intent.getStringExtra(EXTRA_DEVICE_ID) ?: return finish().also { log.w("opened without a device id: closed") }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         upEdge = prefs.getInt(KEY_UP_EDGE, 0)
-        setContentView(Pad(this))
+        // Edge-to-edge on every API level, so the IME inset below is the single source of truth for layout.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        setContentView(buildLayout())
         pluginSeen = KdeConnect.getInstance().getDevicePlugin(deviceId, MousePadPlugin::class.java) != null
         log.i("open (${pluginState()}, up edge $upEdge, pointer speed $POINTER_SPEED)")
     }
 
     override fun onDestroy() {
-        if (::deviceId.isInitialized) log.i("close ($sent sent, $dropped dropped)")
+        if (::deviceId.isInitialized) log.i("close ($sent sent, $dropped dropped, $keys keyboard keys)")
         super.onDestroy()
     }
 
     private fun pluginState(): String {
         val d = KdeConnect.getInstance().getDevice(deviceId) ?: return "device $deviceId unknown"
         return "${d.name}: reachable=${d.isReachable} mousepad=${Diag.plugin(d, MousePadPlugin::class.java)}"
+    }
+
+    private fun buildLayout(): View {
+        val dp = resources.displayMetrics.density
+        val root = FrameLayout(this)
+        root.addView(Pad(this))
+        // Upstream's IME sink: focus + soft keyboard → mousepad packets. Draws nothing; 1 px so it can hold focus.
+        keyListener = KeyListenerView(this).apply { setDeviceId(deviceId) }
+        root.addView(keyListener, FrameLayout.LayoutParams(1, 1))
+        keyboardButton = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_action_keyboard_24dp)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(60, 255, 255, 255)) }
+            contentDescription = "Toetsenbord"
+            isFocusable = false // focus must stay on keyListener
+            setOnClickListener { toggleKeyboard() }
+        }
+        val size = (56 * dp).toInt()
+        val margin = (16 * dp).toInt()
+        root.addView(keyboardButton, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.END).apply { setMargins(margin, margin, margin, margin) })
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            // IME inset includes the nav bar; without it only the button avoids the bars, the pad stays full-screen.
+            v.setPadding(0, 0, 0, ime)
+            (keyboardButton.layoutParams as FrameLayout.LayoutParams).let {
+                it.bottomMargin = margin + if (ime > 0) 0 else bars.bottom
+                it.marginEnd = margin + bars.right
+                keyboardButton.layoutParams = it
+            }
+            val shown = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (shown != keyboardShown) {
+                keyboardShown = shown
+                log.i(if (shown) "keyboard open (${pluginState()})" else "keyboard closed")
+            }
+            insets
+        }
+        return root
+    }
+
+    private fun toggleKeyboard() {
+        if (keyboardShown) {
+            log.d("keyboard button: hide")
+            imm.hideSoftInputFromWindow(keyListener.windowToken, 0)
+            return
+        }
+        val p = KdeConnect.getInstance().getDevicePlugin(deviceId, MousePadPlugin::class.java)
+        if (p != null && !p.isKeyboardEnabled) {
+            log.w("keyboard not opened: laptop reports keyboard input unsupported")
+            Toast.makeText(this, "Laptop ondersteunt geen toetsenbordinvoer", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (p == null) log.w("keyboard opened without mousepad plugin, keys will drop: ${pluginState()}")
+        log.d("keyboard button: show")
+        if (!keyListener.requestFocus()) log.w("keyboard: key listener refused focus")
+        if (!imm.showSoftInput(keyListener, 0)) log.w("keyboard: showSoftInput refused")
+    }
+
+    /**
+     * Volume keys go straight to [onKeyDown]/[onKeyUp]: the focused [KeyListenerView] would otherwise
+     * consume their key-up as a keystroke (no right click, left button stuck). Other keys while the
+     * keyboard is up reach [KeyListenerView]; key-ups are counted through [plugin] (drop logging).
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN ->
+                return event.dispatch(this, window.decorView.keyDispatcherState, this)
+            KeyEvent.KEYCODE_BACK -> {}
+            else -> if (event.action == KeyEvent.ACTION_UP && ::keyListener.isInitialized && keyListener.isFocused) {
+                keys++
+                plugin // counts sent/dropped, logs plugin (dis)appearing; KeyListenerView itself drops silently
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

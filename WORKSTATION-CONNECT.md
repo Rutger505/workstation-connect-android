@@ -2,7 +2,7 @@
 
 Fork of [KDE Connect Android](https://invent.kde.org/network/kdeconnect-android) (GPL) with
 workstation-connect built in: own home screen, auto Wi-Fi hotspot (Bluetooth RFCOMM control link + Shizuku; hotspot is the only tethering, no Bluetooth tethering), trackpad
-with volume keys as mouse buttons. KDE Connect stays the engine (pairing, encryption,
+with volume keys as mouse buttons and a keyboard button (phone keyboard types into the laptop's focused field). KDE Connect stays the engine (pairing, encryption,
 notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](https://github.com/Rutger505/workstation-connect).
 
 ## Layout
@@ -24,6 +24,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
     its pref listener also fires on `Tailscale.PREF_KEY` (see "Tailscale")
 - No hook, but upstream internals read by reflection: `Device.links` (private) in `workstation-connect/.../Links.kt` (link type on Home,
   dropping the laptop's LAN link on `CMD_NET_CHANGED`) and `LanLink.socket` (remote address, add-by-IP). Check the fields still exist after an upstream merge
+- No hook, upstream class reused as-is: `KeyListenerView` (trackpad keyboard: IME → mousepad key packets). `TrackpadActivity.dispatchKeyEvent`
+  routes volume keys around it (its `onKeyUp` eats every key but BACK); recheck after an upstream merge
 - Bytecode, no source hook: `build-logic` `WsKdeLogFactory` (AGP ASM instrumentation) rewrites `android.util.Log.{v,d,i,w,e,wtf,println}`
   calls in `org.kde.kdeconnect.*` to `KdeLog` (same signatures); see "Log upload"
 - Upstream files deleted: laptop→phone mouse/keyboard receivers (`plugins/{mousereceiver,remotekeyboard,remotekeyboardime,inputdevicesreceiver}`,
@@ -152,4 +154,4 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
 - Debug lines for upstream parts (`Diag.kt`, `Clipboard.kt`, `TrackpadActivity`): per paired device reachable/link
   types/plugin state on change, notification filter decisions mirrored from `NotificationsPlugin.sendNotification`
   (keep in sync on upstream merges), clipboard sent/received/skipped-sensitive + READ_LOGS state, trackpad
-  open/close/dropped input. Package names and lengths only, never clipboard or notification text.
+  open/close/keyboard open/close/dropped input (key counts only, never keys). Package names and lengths only, never clipboard or notification text.
