@@ -46,6 +46,16 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   Accept failure while Bluetooth is on → server reopened with backoff (2 s doubling to 60 s)
 - Retired commands 2/4: logged + ignored. Last client gone 3 min while wanted → hotspot off
 
+## Extreme Battery Saver (BatterySaver.kt)
+
+- Pixel EBS turns on with Battery Saver: pauses non-essential apps (no notifications, ours hidden) and stops any hotspot,
+  even for essential apps. Essential apps list: by hand only (Battery > Battery Saver > Extreme Battery Saver > Essential apps), no API
+- `LinkService` owns `BatterySaver`: notification 7703 (channel `highpriority`, not ongoing so NotificationsPlugin forwards it to the
+  laptop) once while discharging at <= trigger + 5 %, again (alerting) when Battery Saver turns on; cleared on charging/level above.
+  New warnings only while the hotspot is wanted/on or a laptop is connected. Tap → battery saver settings
+- Trigger: `Settings.Global` `low_power_trigger_level` (@Readable, no Shizuku) when `automatic_power_save_mode` = 0 (percentage), else 20.
+  Decisions in `BatterySaverLogic` (JVM tests)
+
 ## Tailscale
 
 - KDE Connect without shared LAN (eduroam client isolation): both sides always on Tailscale, swap IPv4s over the link (`Tailscale.kt`)

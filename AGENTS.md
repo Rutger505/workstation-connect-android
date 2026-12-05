@@ -21,6 +21,7 @@ Link protocol: single source in the laptop repo README (Rutger505/workstation-co
 - Shizuku tethering: run as UserService (shell uid has TETHER_PRIVILEGED); `TetheringManager.startTethering/stopTethering` are @SystemApi → reflection; rebase context onto `com.android.shell` (TetheringService checks package vs uid); try `setExemptFromEntitlementCheck(true)` first. Reference github.com/carlelieser/shizzi: no license, read, don't copy.
 - Shizuku UserService process also runs `App.onCreate`: main-process-only init guarded by process name (`WsConnect.isHelperProcess`).
 - Shizuku needs a wireless-debugging restart after every phone reboot; wireless debugging only works on Wi-Fi. Reboot on the road = no auto hotspot until some Wi-Fi. `LinkService` warns (notification 7702, 15 s grace) while `Tether.ready` is false.
+- Extreme Battery Saver pauses the app and stops the hotspot (even for essential apps); `BatterySaver` warns ahead (7703, WORKSTATION-CONNECT.md).
 - Android kills background links: foreground service + battery optimization exemption.
 - Never run `logcat` from the app (e.g. to capture upstream logs; `KdeLog` redirect instead): with READ_LOGS each start needs consent, background = declined + cached 60 s → clipboard trick breaks.
 - Background clipboard reads (Android 10+): READ_CLIPBOARD appop doesn't help; upstream's READ_LOGS trick (granted via Shizuku shell, plus SYSTEM_ALERT_WINDOW). Android 13+ asks per logcat start: accepted by Rutger, no workaround. Password filter = `ClipDescription.EXTRA_IS_SENSITIVE`.

@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.rutger.workstationconnect
+
+import com.rutger.workstationconnect.BatterySaverLogic.Decision
+import com.rutger.workstationconnect.BatterySaverLogic.Warning
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BatterySaverLogicTest {
+    private fun input(level: Int, plugged: Boolean = false, powerSave: Boolean = false, inUse: Boolean = true) =
+        BatterySaverLogic.Input(level, plugged, powerSave, trigger = 20, inUse = inUse)
+
+    private fun show(d: Decision) = d as Decision.Show
+
+    @Test
+    fun warnsOnceAtTriggerPlusMargin() {
+        val l = BatterySaverLogic()
+        assertEquals(Decision.None, l.update(input(26)))
+        assertEquals(Warning.LOW_BATTERY, show(l.update(input(25))).warning)
+        assertTrue(show(BatterySaverLogic().update(input(25))).alert)
+        assertEquals(Decision.None, l.update(input(24)))
+        assertEquals(Decision.None, l.update(input(21)))
+    }
+
+    @Test
+    fun saverOnEscalatesWithAlert() {
+        val l = BatterySaverLogic()
+        l.update(input(24))
+        val d = show(l.update(input(20, powerSave = true)))
+        assertEquals(Warning.SAVER_ON, d.warning)
+        assertTrue(d.alert)
+        assertEquals(Decision.None, l.update(input(19, powerSave = true)))
+    }
+
+    @Test
+    fun saverOnAtHighLevelWarns() {
+        assertEquals(Warning.SAVER_ON, show(BatterySaverLogic().update(input(80, powerSave = true))).warning)
+    }
+
+    @Test
+    fun saverOffWhileLowDowngradesWithoutAlert() {
+        val l = BatterySaverLogic()
+        l.update(input(20, powerSave = true))
+        val d = show(l.update(input(20)))
+        assertEquals(Warning.LOW_BATTERY, d.warning)
+        assertEquals(false, d.alert)
+    }
+
+    @Test
+    fun chargingClearsAndRearms() {
+        val l = BatterySaverLogic()
+        l.update(input(24))
+        assertTrue(l.update(input(24, plugged = true)) is Decision.Clear)
+        assertNull(l.shown)
+        assertEquals(Decision.None, l.update(input(24, plugged = true)))
+        assertTrue(show(l.update(input(24))).alert)
+    }
+
+    @Test
+    fun levelAboveThresholdClears() {
+        val l = BatterySaverLogic()
+        l.update(input(25))
+        assertTrue(l.update(input(26)) is Decision.Clear)
+    }
+
+    @Test
+    fun notInUseSkipsNewWarningButKeepsVisibleOne() {
+        val l = BatterySaverLogic()
+        assertTrue(l.update(input(24, inUse = false)) is Decision.Skip)
+        assertNull(l.shown)
+        assertTrue(show(l.update(input(24))).alert) // laptop connects
+        assertEquals(Decision.None, l.update(input(24, inUse = false))) // link flaps: no clear, no re-alert
+        assertEquals(Decision.None, l.update(input(24)))
+        assertTrue(l.update(input(24, powerSave = true, inUse = false)) is Decision.Skip) // no escalation while unused
+        assertEquals(Warning.LOW_BATTERY, l.shown)
+    }
+
+    @Test
+    fun unknownLevelDoesNothing() {
+        assertEquals(Decision.None, BatterySaverLogic().update(input(-1)))
+        assertEquals(Warning.SAVER_ON, show(BatterySaverLogic().update(input(-1, powerSave = true))).warning)
+    }
+
+    @Test
+    fun resetForgetsShown() {
+        val l = BatterySaverLogic()
+        l.update(input(24))
+        l.reset()
+        assertTrue(show(l.update(input(24))).alert)
+    }
+
+    @Test
+    fun triggerUsesPercentageSettingElseFallback() {
+        assertEquals(15, BatterySaverLogic.trigger(15, 0))
+        assertEquals(15, BatterySaverLogic.trigger(15, null))
+        assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(0, 0)) // schedule off
+        assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(15, 1)) // dynamic schedule
+        assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(null, null)) // unreadable
+        assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(150, 0))
+    }
+}

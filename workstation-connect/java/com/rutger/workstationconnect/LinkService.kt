@@ -73,7 +73,10 @@ class LinkService : Service() {
         } else log.d("gone timeout: nothing to do (wanted=${Tether.wanted}, ${clients.size} connected)")
     }
 
-    private val tetherListener: () -> Unit = { main.post { pushState(); checkShizuku(); armGoneTimeout() } }
+    private val tetherListener: () -> Unit = { main.post { pushState(); checkShizuku(); armGoneTimeout(); batterySaver.evaluate() } }
+
+    /** Extreme Battery Saver warning; matters while the laptop uses the hotspot or link. */
+    private val batterySaver = BatterySaver(this) { Tether.wanted || Tether.hotspotOn || clients.isNotEmpty() }
 
     /** Every [TICK_MS] while the service runs (WorkManager's minimum is 15 min): update check + periodic log upload. */
     private val tick = object : Runnable {
@@ -156,6 +159,7 @@ class LinkService : Service() {
         Tether.listen(tetherListener)
         Tether.bind()
         checkShizuku()
+        batterySaver.start()
         if (bt.adapter?.isEnabled == true) startServer() else log.i("bluetooth is off: waiting")
         main.postDelayed(tick, TICK_MS) // Updater.init already checked at app start
     }
@@ -172,6 +176,7 @@ class LinkService : Service() {
         main.removeCallbacks(goneTimeout)
         main.removeCallbacks(shizukuWarning)
         cancelShizukuWarning()
+        batterySaver.stop()
         Tether.unlisten(tetherListener)
         runCatching { unregisterReceiver(receiver) }.onFailure { log.w("unregister receiver", it) }
         runCatching { getSystemService(TelephonyManager::class.java).unregisterTelephonyCallback(signalCallback) }
@@ -323,6 +328,7 @@ class LinkService : Service() {
         if (!running) return // onDestroy cleared it; don't clobber a newer instance
         clientLabels = clients.map { it.label }
         StatusNotification.refresh(this)
+        batterySaver.evaluate()
     }
 
     /**
