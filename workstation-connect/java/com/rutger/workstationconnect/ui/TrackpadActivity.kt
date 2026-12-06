@@ -268,6 +268,7 @@ class TrackpadActivity : Activity() {
             endPending(swipeNav.update(ax / density, ay / density, bx / density, by / density, e.eventTime))
         }
 
+        /** Acts on a fresh decision; call only on the PENDING → decided transition. */
         private fun endPending(s: SwipeNav.State) {
             when (s) {
                 SwipeNav.State.BACK, SwipeNav.State.FORWARD -> {
@@ -323,7 +324,10 @@ class TrackpadActivity : Activity() {
                         navIdA = e.getPointerId(0); navAx = e.getX(0); navAy = e.getY(0)
                         navIdB = e.getPointerId(1); navBx = e.getX(1); navBy = e.getY(1)
                         swipeNav.start(e.eventTime)
-                    } else endPending(swipeNav.cancel(if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) "third finger" else "finger lifted"))
+                    } else if (swipeNav.state == SwipeNav.State.PENDING) {
+                        // Only an undecided gesture: endPending on an already fired swipe sends it again (lift = 2nd nav).
+                        endPending(swipeNav.cancel(if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) "third finger" else "finger lifted"))
+                    }
                     // Centroid jumps when a finger lands/lifts: restart from the new one, don't move.
                     val pointers = if (e.actionMasked == MotionEvent.ACTION_POINTER_UP) e.pointerCount - 1 else e.pointerCount
                     var nx = 0f; var ny = 0f
