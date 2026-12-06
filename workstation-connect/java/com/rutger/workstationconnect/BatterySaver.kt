@@ -102,16 +102,24 @@ class BatterySaver(private val c: Context, private val inUse: () -> Boolean) {
     private fun show(d: BatterySaverLogic.Decision.Show) {
         log.i("battery saver warning ${if (d.alert) "shown" else "updated"}: ${d.warning} (${d.why})")
         val title = when (d.warning) {
-            BatterySaverLogic.Warning.LOW_BATTERY -> "Batterij bijna op ${trigger}%: laptop-internet kan wegvallen"
+            BatterySaverLogic.Warning.LOW_BATTERY -> "Batterij bijna op ${trigger}%: laptop-internet valt straks weg"
+            BatterySaverLogic.Warning.ACT_NOW -> "Laad je telefoon op: laptop-internet valt zo weg"
             BatterySaverLogic.Warning.SAVER_ON -> "Batterijbesparing staat aan: laptop-internet kan wegvallen"
         }
         val text = when (d.warning) {
-            BatterySaverLogic.Warning.LOW_BATTERY -> "Rond ${trigger}% gaat Batterijbesparing aan. "
-            BatterySaverLogic.Warning.SAVER_ON -> ""
-        } + "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
-            "Tik en zet Workstation Connect bij Extreme batterijbesparing → Essentiële apps, of laad de telefoon op."
-        val open = PendingIntent.getActivity(c, 2, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            BatterySaverLogic.Warning.LOW_BATTERY -> "Rond ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot."
+            BatterySaverLogic.Warning.ACT_NOW -> "Bij ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot. " +
+                "Sluit de oplader aan, of open de app daarna en hef de pauze op."
+            BatterySaverLogic.Warning.SAVER_ON -> "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
+                "Open de app en hef de pauze op, of sluit de oplader aan."
+        }
+        // Tap opens the app: once paused, opening it is where Android offers to unpause
+        val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
+        if (launch == null) log.w("battery saver warning: no launch intent, notification has no tap action")
+        val open = launch?.let {
+            PendingIntent.getActivity(c, 2, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
         // Escalation should alert again: setOnlyAlertOnce silences updates of a still-visible notification
         if (d.alert) nm().cancel(NOTIFICATION_ID)
         runCatching {
@@ -159,9 +167,9 @@ class BatterySaver(private val c: Context, private val inUse: () -> Boolean) {
 }
 
 /** Pure decision logic for [BatterySaver] (JVM-tested). */
-class BatterySaverLogic(private val margin: Int = MARGIN) {
-    /** Ordered by severity. */
-    enum class Warning { LOW_BATTERY, SAVER_ON }
+class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin: Int = ACT_MARGIN) {
+    /** Ordered by severity. LOW_BATTERY = heads-up, ACT_NOW = asks to charge, SAVER_ON = pause imminent. */
+    enum class Warning { LOW_BATTERY, ACT_NOW, SAVER_ON }
 
     /** [level] percent or -1 unknown; [inUse] = hotspot wanted/on or a laptop connected over the link. */
     data class Input(val level: Int, val plugged: Boolean, val powerSave: Boolean, val trigger: Int, val inUse: Boolean)
@@ -185,6 +193,7 @@ class BatterySaverLogic(private val margin: Int = MARGIN) {
             i.plugged -> null to "charging" // Battery Saver turns off while charging
             i.powerSave -> Warning.SAVER_ON to "battery saver on"
             i.level < 0 -> return Decision.None
+            i.level <= i.trigger + actMargin -> Warning.ACT_NOW to "battery ${i.level}% <= trigger ${i.trigger}% + $actMargin"
             i.level <= threshold -> Warning.LOW_BATTERY to "battery ${i.level}% <= trigger ${i.trigger}% + $margin"
             else -> null to "battery ${i.level}% above trigger ${i.trigger}% + $margin"
         }
@@ -201,6 +210,8 @@ class BatterySaverLogic(private val margin: Int = MARGIN) {
     companion object {
         /** Warn this many percent above Battery Saver's trigger level. */
         const val MARGIN = 5
+        /** Second warning (asks to act) this many percent above the trigger level. */
+        const val ACT_MARGIN = 1
         /** Pixel's usual schedule level; used when the percentage schedule is off/unreadable (Rutger saw 20%). */
         const val FALLBACK_TRIGGER = 20
         /** Settings.Global.AUTOMATIC_POWER_SAVE_MODE value for "based on percentage". */
