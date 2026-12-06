@@ -26,6 +26,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   dropping the laptop's LAN link on `CMD_NET_CHANGED`) and `LanLink.socket` (remote address, add-by-IP). Check the fields still exist after an upstream merge
 - No hook, upstream class reused as-is: `KeyListenerView` (trackpad keyboard: IME → mousepad key packets). `TrackpadActivity.dispatchKeyEvent`
   routes volume keys around it (its `onKeyUp` eats every key but BACK); recheck after an upstream merge
+- No hook, upstream pref forced: `mpris_keepwatching_key` (MPRIS "continue playing" notification) off in `WsConnect.init`.
+  After an upstream merge check the key still exists and MprisPlugin still reads it from the default SharedPreferences
 - Bytecode, no source hook: `build-logic` `WsKdeLogFactory` (AGP ASM instrumentation) rewrites `android.util.Log.{v,d,i,w,e,wtf,println}`
   calls in `org.kde.kdeconnect.*` to `KdeLog` (same signatures); see "Log upload"
 - Upstream files deleted: laptop→phone mouse/keyboard receivers (`plugins/{mousereceiver,remotekeyboard,remotekeyboardime,inputdevicesreceiver}`,
