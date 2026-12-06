@@ -110,7 +110,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   Install failed/needs a tap → flag cleared.
 - After an update `BootReceiver` (MY_PACKAGE_REPLACED) restarts LinkService: the start from `Application.onCreate`
   is refused there (background FGS start), the broadcast is exempt. Shizuku helper rebinds via `Tether.init`.
-- Publish (Rutger): `workstation-connect/publish [apk]` uploads `workstation-connect-<versionCode>.apk`, server-side copies it
+- Publish (Rocky may run it): `workstation-connect/publish [apk]` uploads `workstation-connect-<versionCode>.apk`, server-side copies it
   to `workstation-connect.apk` (no second upload), then `update.json`; verifies each, keeps 3 versioned APKs.
   `version.json` there = retired channel of the old `com.rutger.wsconnect` app (renamed id): never write it.
   Refuses `-dirty`/`-local` and non-newer versionCodes. `DRY_RUN=1`: checks only, prints the mcli commands.
