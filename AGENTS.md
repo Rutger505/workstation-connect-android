@@ -27,5 +27,5 @@ Link protocol: single source in the laptop repo README (Rutger505/workstation-co
 - Silent update: never use `setAppNotInteractingRequired` (KDE Connect always has traffic) or `setAppNotForegroundRequired` (counts the FGS). Shizuku rebind after MY_PACKAGE_REPLACED untested on a Pixel.
 - Play Protect blocks browser-installed APKs with notification-listener/SMS perms (Rutger turned scanning off); `adb install` is the clean route.
 - Upstream internals read by reflection (`Device.links`, `LanLink.socket` in `Links.kt`) and mirrored logic (`NotificationsPlugin.sendNotification` in `Diag.kt`): recheck on every upstream merge.
-- Trackpad: volume keys = mouse buttons only while it's in the foreground. Sideways: 3-finger tap then swipe = "up" (pref `wsconnect_trackpad`/`up_edge`, activity portrait-locked). adb can't do 3 fingers: test by writing the pref.
+- Trackpad: volume keys = mouse buttons only while it's in the foreground. Sideways: 3-finger tap then swipe = "up" (pref `wsconnect_trackpad`/`up_edge`, activity portrait-locked). Fast 2-finger swipe right/left = back/forward (`SwipeNav`, Alt+Left/Right specialKey: virtual pointer can't swipe, mousepad has no buttons 8/9). adb can't do multi-finger: 3-finger test by writing the pref, swipe via `SwipeNavTest`.
 - Phone side verified on Pixel 9 (Android 17, sdk 37): hotspot on ~2.7 s, off <0.5 s.
