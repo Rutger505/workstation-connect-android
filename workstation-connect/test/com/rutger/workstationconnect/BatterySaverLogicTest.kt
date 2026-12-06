@@ -21,7 +21,24 @@ class BatterySaverLogicTest {
         assertEquals(Warning.LOW_BATTERY, show(l.update(input(25))).warning)
         assertTrue(show(BatterySaverLogic().update(input(25))).alert)
         assertEquals(Decision.None, l.update(input(24)))
-        assertEquals(Decision.None, l.update(input(21)))
+        assertEquals(Decision.None, l.update(input(22)))
+    }
+
+    @Test
+    fun asksForActionAtTriggerPlusOne() {
+        val l = BatterySaverLogic()
+        l.update(input(25))
+        val d = show(l.update(input(21)))
+        assertEquals(Warning.ACT_NOW, d.warning)
+        assertTrue(d.alert)
+        assertEquals(Decision.None, l.update(input(20)))
+        assertEquals(Warning.SAVER_ON, show(l.update(input(20, powerSave = true))).warning)
+        // Saver off while still low: back to ACT_NOW without alert
+        assertEquals(false, show(l.update(input(20))).alert)
+        assertEquals(Warning.ACT_NOW, l.shown)
+        // Climbing back between the two thresholds downgrades silently
+        assertEquals(false, show(l.update(input(23))).alert)
+        assertEquals(Warning.LOW_BATTERY, l.shown)
     }
 
     @Test
@@ -42,8 +59,8 @@ class BatterySaverLogicTest {
     @Test
     fun saverOffWhileLowDowngradesWithoutAlert() {
         val l = BatterySaverLogic()
-        l.update(input(20, powerSave = true))
-        val d = show(l.update(input(20)))
+        l.update(input(23, powerSave = true))
+        val d = show(l.update(input(23)))
         assertEquals(Warning.LOW_BATTERY, d.warning)
         assertEquals(false, d.alert)
     }

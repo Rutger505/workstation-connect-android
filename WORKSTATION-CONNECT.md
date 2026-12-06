@@ -53,10 +53,11 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 ## Extreme Battery Saver (BatterySaver.kt)
 
 - Pixel EBS turns on with Battery Saver: pauses non-essential apps (no notifications, ours hidden) and stops any hotspot,
-  even for essential apps. Essential apps list: by hand only (Battery > Battery Saver > Extreme Battery Saver > Essential apps), no API
+  even for essential apps. Essential apps: never suggest it (Rutger wants the app paused when the phone is nearly empty)
 - `LinkService` owns `BatterySaver`: notification 7703 (channel `highpriority`, not ongoing so NotificationsPlugin forwards it to the
-  laptop) once while discharging at <= trigger + 5 %, again (alerting) when Battery Saver turns on; cleared on charging/level above.
-  New warnings only while the hotspot is wanted/on or a laptop is connected. Tap → battery saver settings
+  laptop), each step alerting once while discharging: <= trigger + 5 % heads-up, <= trigger + 1 % asks to charge, Battery Saver on.
+  Cleared on charging/level above. New warnings only while the hotspot is wanted/on or a laptop is connected. Tap → opens the app
+  (paused: Android offers unpause there)
 - Trigger: `Settings.Global` `low_power_trigger_level` (@Readable, no Shizuku) when `automatic_power_save_mode` = 0 (percentage), else 20.
   Decisions in `BatterySaverLogic` (JVM tests)
 
