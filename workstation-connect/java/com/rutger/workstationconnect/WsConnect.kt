@@ -5,12 +5,14 @@ import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.update.Updater
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.ui.SettingsFragment
+import org.kde.kdeconnect_tp.R
 
 /**
  * Entry point for everything workstation-connect adds to KDE Connect. Upstream's KdeConnect
@@ -34,6 +36,7 @@ object WsConnect {
         Tether.init(app)
         Clipboard.init(app)
         forceKdeBluetooth(app)
+        forceNoKeepWatching(app)
         if (linkEnabled(app)) LinkService.start(app) else log.i("bluetooth link off (setting): not started")
         Updater.init(app)
         Diag.init(app)
@@ -48,6 +51,26 @@ object WsConnect {
         if (p.getBoolean(SettingsFragment.KEY_BLUETOOTH_ENABLED, false)) return
         p.edit().putBoolean(SettingsFragment.KEY_BLUETOOTH_ENABLED, true).apply()
         log.i("KDE Connect over bluetooth: forced on")
+    }
+
+    // strong ref: SharedPreferences holds listeners weakly
+    private var keepWatchingGuard: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /**
+     * Upstream MPRIS "continue playing" notification (laptop media with an http URL paused) is never wanted: pref forced off
+     * at start and whenever something turns it back on. Key + default true live in MprisPlugin (APP_WIDE = default prefs).
+     */
+    private fun forceNoKeepWatching(c: Context) {
+        val p = PreferenceManager.getDefaultSharedPreferences(c)
+        val key = c.getString(R.string.mpris_keepwatching_key)
+        fun enforce(why: String) {
+            if (!p.getBoolean(key, true)) return
+            p.edit().putBoolean(key, false).apply()
+            log.i("mpris continue-playing notification: forced off ($why)")
+        }
+        enforce("start")
+        keepWatchingGuard = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == key) enforce("changed") }
+            .also(p::registerOnSharedPreferenceChangeListener)
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
