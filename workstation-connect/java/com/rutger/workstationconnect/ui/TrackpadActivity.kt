@@ -28,6 +28,7 @@ import android.view.WindowManager
 import com.rutger.workstationconnect.AppLog
 import com.rutger.workstationconnect.Diag
 import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.NetworkPacket
 import org.kde.kdeconnect.plugins.mousepad.KeyListenerView
 import org.kde.kdeconnect.plugins.mousepad.MousePadPlugin
 import org.kde.kdeconnect_tp.R
@@ -36,7 +37,8 @@ import kotlin.math.hypot
 
 /**
  * Full-screen trackpad. 1 finger moves, tap = left click, 2-finger drag scrolls, 2-finger tap =
- * right click. Volume up = left button (held while pressed, so it drags), volume down = right click.
+ * right click, fast 2-finger swipe right/left = back/forward ([SwipeNav], sent as Alt+Left/Right).
+ * Volume up = left button (held while pressed, so it drags), volume down = right click.
  * Volume keys only reach apps in the foreground, so this only works while this screen is open.
  * 3-finger tap = calibrate: the next swipe marks "up" (snapped to 90°, saved), so the phone can be
  * held any way round, e.g. sideways with the volume keys under a finger. Screen locked to portrait
@@ -212,6 +214,12 @@ class TrackpadActivity : Activity() {
         private var startX = 0f
         private var startY = 0f
         private val minSwipe = 60 * resources.displayMetrics.density
+        private val density = resources.displayMetrics.density
+        private val swipeNav = SwipeNav()
+        /** Pointer ids + start positions (screen px) of the two fingers [swipeNav] follows. */
+        private var navIdA = -1
+        private var navIdB = -1
+        private var navAx = 0f; private var navAy = 0f; private var navBx = 0f; private var navBy = 0f
         private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(90, 255, 255, 255)
             textAlign = Paint.Align.CENTER
@@ -222,7 +230,7 @@ class TrackpadActivity : Activity() {
 
         override fun onDraw(canvas: Canvas) {
             val lines = if (calibrating) listOf("Veeg één keer naar jouw boven", "tik = annuleren")
-            else listOf("Trackpad", "tik = klik · 2 vingers = scroll / rechtsklik", "volume + = linkerknop · volume − = rechterknop", "3 vingers tik = boven instellen")
+            else listOf("Trackpad", "tik = klik · 2 vingers = scroll / rechtsklik", "2 vingers snel opzij = terug / vooruit", "volume + = linkerknop · volume − = rechterknop", "3 vingers tik = boven instellen")
             // Text upright in the user's frame.
             canvas.save()
             canvas.rotate(90f * upEdge, width / 2f, height / 2f)
@@ -249,6 +257,49 @@ class TrackpadActivity : Activity() {
             invalidate()
         }
 
+        /** Cumulative user-frame displacement of the two tracked fingers (dp) → [swipeNav]; fires nav once. */
+        private fun trackSwipe(e: MotionEvent) {
+            if (swipeNav.state != SwipeNav.State.PENDING) return
+            val ia = e.findPointerIndex(navIdA)
+            val ib = e.findPointerIndex(navIdB)
+            if (ia < 0 || ib < 0) return endPending(swipeNav.cancel("finger lost"))
+            val (ax, ay) = toUser(e.getX(ia) - navAx, e.getY(ia) - navAy)
+            val (bx, by) = toUser(e.getX(ib) - navBx, e.getY(ib) - navBy)
+            endPending(swipeNav.update(ax / density, ay / density, bx / density, by / density, e.eventTime))
+        }
+
+        private fun endPending(s: SwipeNav.State) {
+            when (s) {
+                SwipeNav.State.BACK, SwipeNav.State.FORWARD -> {
+                    val back = s == SwipeNav.State.BACK
+                    log.d("two-finger swipe: ${if (back) "back" else "forward"} (${swipeNav.reason})")
+                    scrollX = 0.0; scrollY = 0.0 // buffered while pending: never sent
+                    sendNav(back)
+                    performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
+                SwipeNav.State.SCROLL -> {
+                    if (swipeNav.nearMiss) log.d("two-finger swipe rejected: ${swipeNav.reason}")
+                    flushScroll()
+                }
+                else -> {}
+            }
+        }
+
+        /** Sends scroll buffered while [swipeNav] was pending (below [MIN_SCROLL] = tap jitter, dropped). */
+        private fun flushScroll() {
+            if (abs(scrollX) > MIN_SCROLL || abs(scrollY) > MIN_SCROLL) plugin?.sendScroll(-scrollX, scrollY)
+            scrollX = 0.0; scrollY = 0.0
+        }
+
+        /** Alt+Left / Alt+Right: a virtual pointer can't emit libinput swipes, and mousepad has no buttons 8/9. */
+        private fun sendNav(back: Boolean) {
+            val key = if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            plugin?.sendPacket(NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST).apply {
+                this["specialKey"] = KeyListenerView.SpecialKeysMap.get(key)
+                this["alt"] = true
+            })
+        }
+
         private fun centroid(e: MotionEvent): Pair<Float, Float> {
             var x = 0f; var y = 0f
             for (i in 0 until e.pointerCount) { x += e.getX(i); y += e.getY(i) }
@@ -264,9 +315,15 @@ class TrackpadActivity : Activity() {
                     downAt = SystemClock.uptimeMillis(); maxPointers = 1; travelled = 0f
                     startX = x; startY = y
                     scrollX = 0.0; scrollY = 0.0
+                    swipeNav.reset()
                 }
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                     maxPointers = maxOf(maxPointers, e.pointerCount)
+                    if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN && e.pointerCount == 2 && swipeNav.state == SwipeNav.State.IDLE && !calibrating) {
+                        navIdA = e.getPointerId(0); navAx = e.getX(0); navAy = e.getY(0)
+                        navIdB = e.getPointerId(1); navBx = e.getX(1); navBy = e.getY(1)
+                        swipeNav.start(e.eventTime)
+                    } else endPending(swipeNav.cancel(if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) "third finger" else "finger lifted"))
                     // Centroid jumps when a finger lands/lifts: restart from the new one, don't move.
                     val pointers = if (e.actionMasked == MotionEvent.ACTION_POINTER_UP) e.pointerCount - 1 else e.pointerCount
                     var nx = 0f; var ny = 0f
@@ -277,10 +334,15 @@ class TrackpadActivity : Activity() {
                 MotionEvent.ACTION_MOVE -> {
                     val (dx, dy) = toUser(x - lastX, y - lastY)
                     travelled += hypot(dx, dy)
-                    if (e.pointerCount >= 2) {
+                    trackSwipe(e)
+                    val nav = swipeNav.state
+                    if (nav == SwipeNav.State.BACK || nav == SwipeNav.State.FORWARD) {
+                        // Swipe fired: rest of this gesture neither scrolls nor moves.
+                    } else if (e.pointerCount >= 2) {
                         scrollX += -dx * SCROLL_FACTOR
                         scrollY += -dy * SCROLL_FACTOR
-                        if (abs(scrollX) > MIN_SCROLL || abs(scrollY) > MIN_SCROLL) {
+                        // Pending: buffer, flushed once it turns out to be a scroll.
+                        if (nav != SwipeNav.State.PENDING && (abs(scrollX) > MIN_SCROLL || abs(scrollY) > MIN_SCROLL)) {
                             // Same sign convention as upstream MousePadActivity (non-reversed).
                             p?.sendScroll(-scrollX, scrollY)
                             scrollX = 0.0; scrollY = 0.0
