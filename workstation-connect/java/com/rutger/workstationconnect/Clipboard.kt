@@ -21,7 +21,7 @@ import kotlin.system.exitProcess
  * Clipboard extras on top of KDE Connect's clipboard plugin:
  * - history of both directions (phone copies via ClipboardListener observer, laptop copies via the
  *   hook in ClipboardListener.setText), passwords never stored;
- * - auto sync phone → laptop: upstream's READ_LOGS trick, granted through Shizuku instead of adb;
+ * - auto sync phone → laptop: upstream's READ_LOGS trick, granted through Shizuku instead of adb (watcher: ClipWatch);
  * - "skip sensitive" on by default (upstream default is off).
  */
 object Clipboard {
