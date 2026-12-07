@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import android.os.RemoteException
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
@@ -71,8 +72,57 @@ class TetherControlService : ITetherControl.Stub {
 
     override fun takeLog(): String = AppLog.take().joinToString("\n")
 
+    // Clipboard watcher (ClipWatch): shell uid reads all logs, no Android 13+ logcat consent prompt.
+    private var clipWatch: LogcatWatcher? = null
+    @Volatile private var clipCallback: IClipWatchCallback? = null
+
+    @Synchronized
+    override fun startClipWatch(packageName: String, callback: IClipWatchCallback): String {
+        try {
+            callback.asBinder().linkToDeath({ onAppGone(callback) }, 0)
+        } catch (e: RemoteException) {
+            log.w("clip watch: app process already gone", e)
+            return "FAIL app process gone"
+        }
+        clipCallback = callback
+        if (clipWatch?.alive == true) return "OK already running, callback replaced".also { log.i("clip watch: $it") }
+        log.i("clip watch: start for $packageName")
+        clipWatch = LogcatWatcher("shizuku", packageName, log, restart = true, onMatch = ::deliverClip, onEvent = ::notifyLog)
+            .also { it.start() }
+        return "OK started"
+    }
+
+    private fun deliverClip() {
+        val cb = clipCallback ?: return log.d("clip watch: match without app callback, dropped")
+        try {
+            cb.onClipboardAccess()
+        } catch (e: RemoteException) {
+            log.w("clip watch: app callback failed", e)
+            onAppGone(cb)
+        }
+    }
+
+    /** Tells the app to pull our log lines (oneway, best effort: the app also pulls after every call). */
+    private fun notifyLog() {
+        val cb = clipCallback ?: return
+        try {
+            cb.onLog()
+        } catch (e: RemoteException) {
+            log.d("clip watch: log notify failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    @Synchronized
+    private fun onAppGone(cb: IClipWatchCallback) {
+        if (clipCallback?.asBinder() !== cb.asBinder()) return log.d("clip watch: old app callback died (already replaced)")
+        clipCallback = null
+        clipWatch?.stop("app process gone")
+        clipWatch = null
+    }
+
     override fun destroy() {
         log.i("destroy: helper process exits")
+        clipWatch?.stop("helper destroyed")
         exitProcess(0)
     }
 

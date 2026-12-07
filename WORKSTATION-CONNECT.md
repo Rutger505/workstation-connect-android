@@ -15,7 +15,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   - `settings.gradle.kts`: `pluginManagement` includes `workstation-connect/build-logic`
   - `src/main/AndroidManifest.xml`: launcher moved to `HomeActivity`, one block of our components
   - `src/main/java/org/kde/kdeconnect/KdeConnect.kt`: helper-process guard + `WsConnect.init`
-  - `src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardListener.kt`: `setText` → `Clipboard.fromLaptop` (history)
+  - `src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardListener.kt`: `setText` → `Clipboard.fromLaptop` (history);
+    constructor's logcat thread → `ClipWatch.start` (see "Clipboard auto sync")
   - `src/main/java/org/kde/kdeconnect/ui/MainActivity.kt`: `onCreate` → `HomeRedirect.toHome` (notifications/shortcuts land in our UI)
   - `src/main/java/org/kde/kdeconnect/ui/SettingsFragment.kt`: Bluetooth switch removed (always on, forced in `WsConnect.init`)
   - `src/main/java/org/kde/kdeconnect/BackgroundService.kt`: `createForegroundNotification` public, returns via `StatusNotification.decorate`
@@ -71,6 +72,16 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   devices: identity sent there, and their packets pass `isAllowedAddress` (100.64/10 isn't private). Change → rebroadcast
 - Upstream's `broadcastUdpIdentityPacket(network)` binds to the network that came up: a Wi-Fi bind may not reach 100.x;
   the VPN's own onAvailable and our refreshes (network null, default route = VPN) cover it
+
+## Clipboard auto sync (ClipWatch.kt)
+
+- Upstream's READ_LOGS trick: phone copy → ClipboardService logs a denial for our package → logcat reader opens
+  `ClipboardFloatingActivity`. Same logcat filter as upstream, `-T` as epoch (helper's time zone may differ)
+- Shizuku helper (`ITetherControl.startClipWatch` + oneway `IClipWatchCallback`): shell uid, no Android 13+ consent
+  prompt; logcat restarted with backoff (2 s doubling to 60 s), stops when the app process dies. Started on every helper (re)bind
+- No helper (reboot until wireless debugging): in-app logcat, started only in the foreground (consent prompt shown;
+  background = auto-declined), keeps running after; exit → restart on the next foreground. Stopped when the helper takes over.
+  Triggers within 500 ms = one (handover)
 
 ## Pairing (Home)
 
@@ -141,7 +152,7 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
   Line `yyyy-MM-dd HH:mm:ss.SSS L tag: message`; multi-line messages and stack traces = one line each, same prefix.
   All levels: memory, `files/wsconnect.log`, upload, logcat (`wsc.<tag>`, matching priority). Old lines without level
   still parse. Shizuku helper process: memory + logcat only; `Tether` pulls its lines via `ITetherControl.takeLog`
-  after every call (tag `helper`).
+  after every call and on `IClipWatchCallback.onLog` (tag `helper`).
 
 - `workstation-connect/java/.../logs/`: `LogUpload` (Android), `LogUploadLogic` + `SigV4` (pure, JVM tests in `workstation-connect/test/`,
   `./gradlew testDebugUnitTest --tests 'com.rutger.workstationconnect.*'`). Mirrors the laptop's `logs.rs`/`sigv4.rs`.
@@ -162,8 +173,8 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
   `KdeLog.kt`: logcat unchanged, plus AppLog tag `kde/<tag>` (V/D → D, I → I, W → W, E/wtf → E), no second logcat
   line. `KdeLogFilter` drops/redacts content (run-command output, Bluetooth multiplexer dumps, identity packet,
   notification ticker, shared URL, SMS number; recheck new upstream log calls on merges) and rate-limits 30 lines/tag/min.
-  Only `kde/` errors trigger a periodic upload. Not via a logcat reader: with READ_LOGS granted every logcat start
-  needs consent, auto-declined in the background and cached 60 s, which would break the clipboard trick
+  Only `kde/` errors trigger a periodic upload. Not via a logcat reader: with READ_LOGS granted every app-uid logcat start
+  needs consent, auto-declined in the background and cached 60 s
 - Debug lines for upstream parts (`Diag.kt`, `Clipboard.kt`, `TrackpadActivity`): per paired device reachable/link
   types/plugin state on change, notification filter decisions mirrored from `NotificationsPlugin.sendNotification`
   (keep in sync on upstream merges), clipboard sent/received/skipped-sensitive + READ_LOGS state, trackpad

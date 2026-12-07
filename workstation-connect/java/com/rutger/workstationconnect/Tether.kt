@@ -164,7 +164,13 @@ object Tether {
         }
     }
 
-    /** Worker thread: the helper process' own AppLog lines (memory only there) into ours. */
+    /** Bound helper (null = none), shared with [ClipWatch]. */
+    internal val helper: ITetherControl? get() = control
+
+    /** Any thread: the helper's buffered AppLog lines into ours (ClipWatch events). */
+    internal fun pullHelperLog() = control?.let { pullHelperLog(it) }
+
+    /** The helper process' own AppLog lines (memory only there) into ours. */
     private fun pullHelperLog(c: ITetherControl) {
         val text = runCatching { c.takeLog() }.getOrElse { return log.d("helper log not fetched: ${it.javaClass.simpleName}") }
         AppLog.forward(text.split("\n").filter { it.isNotEmpty() })
