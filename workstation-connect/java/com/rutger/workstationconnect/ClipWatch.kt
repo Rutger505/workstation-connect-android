@@ -45,7 +45,6 @@ object ClipWatch {
     private var appWatcher: LogcatWatcher? = null
     private var appAttempt = 0
     private var deferredLogged = false
-    private var firstEvaluation = true
 
     private val callback = object : IClipWatchCallback.Stub() {
         override fun onClipboardAccess() = trigger("shizuku")
@@ -80,7 +79,6 @@ object ClipWatch {
 
     /** Worker thread: Shizuku watcher if the helper is there, else the in-app one (foreground only). Logs changes only. */
     private fun evaluate(why: String) {
-        val first = firstEvaluation.also { firstEvaluation = false }
         val helper = Tether.helper
         if (helper == null) {
             failed = null
@@ -100,8 +98,7 @@ object ClipWatch {
         if (!foreground) {
             if (!deferredLogged) {
                 deferredLogged = true
-                if (first) log.i("app started in background: in-app watcher deferred until foreground")
-                else log.i("in-app watcher deferred until foreground ($why)")
+                log.i("in-app watcher deferred until foreground ($why)")
             }
             return
         }
@@ -135,7 +132,7 @@ object ClipWatch {
 
     private fun startInApp(why: String) {
         deferredLogged = false
-        log.i("in-app watcher: starting ($why; no shizuku helper, Android 13+ asks consent now, app in foreground)")
+        log.i("in-app watcher: starting ($why; no shizuku helper, Android 13+ asks consent now)")
         lateinit var w: LogcatWatcher
         w = LogcatWatcher("app", app.packageName, log, restart = false,
             onMatch = { trigger("app") },
