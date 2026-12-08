@@ -156,6 +156,17 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
 `dumpsys activity services com.rutger.workstationconnect` shows LinkService. Fake tethering (as `adb root`):
 `am broadcast -a android.net.conn.TETHER_STATE_CHANGED --esal tetherArray wlan1` (`rndis0` = idle again).
 
+## scrcpy spike (branch scrcpy-spike, feasibility only)
+
+- Question: can the Shizuku helper (shell uid) run scrcpy-server without adb? Later idea: laptop scrcpy with a fake `adb` (`ADB` env) tunnelling the socket over the link
+- `workstation-connect/assets/scrcpy-server.jar` = official scrcpy-server **v5.0.1** release asset (Apache-2.0, github.com/Genymobile/scrcpy),
+  `ScrcpyProbe.VERSION` must match (server refuses other client versions; laptop scrcpy must be the same version)
+- Helper reads the jar from our APK (`applicationInfo.sourceDir`, readable by shell; app files dir isn't), copies it to
+  `/data/local/tmp/workstation-connect-scrcpy-server.jar`, runs `app_process` as its child, reads `localabstract:scrcpy_<scid>` (`scrcpy/`)
+- Trigger: Log screen → Test → "scrcpy". AppLog tag `scrcpy`: `verdict shell-uid:`, `verdict app-uid:`, `verdict tcp-listen`; then upload reason `scrcpy-spike`
+- Emulator (API 35): shell uid OK (first frame ~0.9 s); app uid → SELinux denies `connectto` untrusted_app → shell unix_stream_socket:
+  the socket must be read in the helper (or forwarded by it)
+
 ## Log upload
 
 - `AppLog` (`AppLog.kt`, format in `LogFormat.kt`): `private val log = AppLog.tag("link")`, `log.d/i/w/e(msg[, throwable])`.

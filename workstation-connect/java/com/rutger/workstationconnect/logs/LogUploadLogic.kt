@@ -12,7 +12,7 @@ object LogUploadLogic {
     enum class Reason(val key: String) {
         START("start"), LINK_CONNECT("link-connect"), LINK_LOST("link-lost"),
         HOTSPOT_ON("hotspot-on"), HOTSPOT_FAIL("hotspot-fail"), UPDATE("update"),
-        CRASH("crash"), PERIODIC("periodic"), MANUAL("manual"),
+        CRASH("crash"), PERIODIC("periodic"), MANUAL("manual"), SCRCPY_SPIKE("scrcpy-spike"),
     }
 
     /** Body cap: the newest lines win. */

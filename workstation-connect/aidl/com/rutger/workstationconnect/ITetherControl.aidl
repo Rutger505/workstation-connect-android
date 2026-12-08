@@ -15,5 +15,11 @@ interface ITetherControl {
     // Clipboard watcher (logcat for ClipboardService denials of packageName, restarted with backoff), events to callback.
     // Already running: only the callback is replaced. Stops when the callback's process dies.
     String startClipWatch(String packageName, IClipWatchCallback callback) = 6;
+    // scrcpy spike (ScrcpyServer): copies scrcpy-server.jar out of apkPath, runs it as shell uid, reads its socket.
+    // Full test (blocks ~windowMs + startup), returns the verdict line.
+    String scrcpySpike(String apkPath, long windowMs) = 7;
+    // Server only, for the app-process connect test: "OK scid=… socket=<name>" / "FAIL …"; stop returns exit + output tail.
+    String scrcpyStart(String apkPath) = 8;
+    String scrcpyStop() = 9;
     void destroy() = 16777114; // Shizuku's reserved destroy transaction
 }
