@@ -350,7 +350,7 @@ class LogActivity : AppCompatActivity() {
             val uri = withContext(Dispatchers.IO) {
                 val dir = File(cacheDir, "logs").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
                 val f = File(dir, exportName()).apply { writeText(text) }
-                FileProvider.getUriForFile(this@LogActivity, "$packageName.wsconnect.logs", f)
+                FileProvider.getUriForFile(this@LogActivity, "$packageName.logs", f)
             }
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
