@@ -79,6 +79,7 @@ android {
             kotlin.srcDir 'workstation-connect/java' // AGP 9 built-in Kotlin doesn't pick up extra java dirs
             aidl.srcDir 'workstation-connect/aidl'
             res.srcDir 'workstation-connect/res'
+            assets.srcDir 'workstation-connect/assets' // scrcpy-server.jar (scrcpy spike)
         }
         test {
             java.srcDir 'workstation-connect/test'

@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.os.RemoteException
+import com.rutger.workstationconnect.scrcpy.ScrcpyServer
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
@@ -120,9 +121,16 @@ class TetherControlService : ITetherControl.Stub {
         clipWatch = null
     }
 
+    // scrcpy spike (scrcpy/ScrcpyServer.kt)
+    private val scrcpy = ScrcpyServer()
+    override fun scrcpySpike(apkPath: String, windowMs: Long): String = scrcpy.spike(apkPath, windowMs)
+    override fun scrcpyStart(apkPath: String): String = scrcpy.start(apkPath)
+    override fun scrcpyStop(): String = scrcpy.stop()
+
     override fun destroy() {
         log.i("destroy: helper process exits")
         clipWatch?.stop("helper destroyed")
+        scrcpy.stop()
         exitProcess(0)
     }
 

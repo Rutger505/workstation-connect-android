@@ -71,6 +71,7 @@ import com.rutger.workstationconnect.LinkService
 import com.rutger.workstationconnect.Tether
 import com.rutger.workstationconnect.WsConnect
 import com.rutger.workstationconnect.logs.LogUpload
+import com.rutger.workstationconnect.scrcpy.ScrcpySpike
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -216,6 +217,7 @@ class LogActivity : AppCompatActivity() {
                     Text("Test", Modifier.width(84.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     OutlinedButton({ Tether.on("log screen test button") }) { Text("Aan") }
                     OutlinedButton({ Tether.off("log screen test button") }) { Text("Uit") }
+                    OutlinedButton(::scrcpySpike) { Text("scrcpy") }
                 }
             }
         }
@@ -331,6 +333,13 @@ class LogActivity : AppCompatActivity() {
             log.d("manual upload: ${if (r.isSuccess) "done" else "failed (see upload line)"}")
             Toast.makeText(this@LogActivity, msg, Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** scrcpy feasibility spike (ScrcpySpike): verdicts in the log (tag scrcpy) + upload. */
+    private fun scrcpySpike() {
+        log.i("scrcpy spike button")
+        Toast.makeText(this, "scrcpy-test loopt (~15 s)…", Toast.LENGTH_SHORT).show()
+        ScrcpySpike.run(applicationContext) { msg -> runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() } }
     }
 
     private fun save(uri: Uri, text: String) {
