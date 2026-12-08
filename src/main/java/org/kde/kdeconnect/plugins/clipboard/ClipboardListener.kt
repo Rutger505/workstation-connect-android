@@ -91,6 +91,17 @@ class ClipboardListener {
         }
     }
 
+    // workstation-connect: image/file clip from the laptop (ClipFile). Remembers its text form first so
+    // onClipboardChanged doesn't echo the content URI back to the laptop as text. False = not initialized yet.
+    fun setClip(clip: ClipData): Boolean {
+        if (!this::cm.isInitialized) return false
+        updateTimestamp = System.currentTimeMillis()
+        currentContent = clip.getItemAt(0).coerceToText(context).toString()
+        currentContentType = detectContentType(clip)
+        cm.setPrimaryClip(clip)
+        return true
+    }
+
     companion object {
         private var _instance: ClipboardListener? = null
 

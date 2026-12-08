@@ -494,6 +494,15 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/wsconnect_log_paths" />
         </provider>
+        <provider
+            android:name="com.rutger.workstationconnect.ClipFileProvider"
+            android:authorities="${applicationId}.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/wsconnect_clip_paths" />
+        </provider>
         <activity android:name="com.rutger.workstationconnect.ui.ClipboardActivity" android:exported="false" />
         <activity android:name="com.rutger.workstationconnect.ui.NotificationFilterActivity" android:exported="false" />
         <service

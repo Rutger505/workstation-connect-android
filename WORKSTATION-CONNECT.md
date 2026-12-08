@@ -16,7 +16,9 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   - `src/main/AndroidManifest.xml`: launcher moved to `HomeActivity`, one block of our components
   - `src/main/java/org/kde/kdeconnect/KdeConnect.kt`: helper-process guard + `WsConnect.init`
   - `src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardListener.kt`: `setText` → `Clipboard.fromLaptop` (history);
-    constructor's logcat thread → `ClipWatch.start` (see "Clipboard auto sync")
+    constructor's logcat thread → `ClipWatch.start` (see "Clipboard auto sync"); `setClip` for `ClipFile` (no URI echo)
+  - `src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt`: `kdeconnect.clipboard.file` in
+    `supportedPacketTypes` + `onPacketReceived` → `ClipFile.fromLaptop` (see "Image/file clipboard")
   - `src/main/java/org/kde/kdeconnect/ui/MainActivity.kt`: `onCreate` → `HomeRedirect.toHome` (notifications/shortcuts land in our UI)
   - `src/main/java/org/kde/kdeconnect/ui/SettingsFragment.kt`: Bluetooth switch removed (always on, forced in `WsConnect.init`)
   - `src/main/java/org/kde/kdeconnect/BackgroundService.kt`: `createForegroundNotification` public, returns via `StatusNotification.decorate`
@@ -82,6 +84,14 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 - No helper (reboot until wireless debugging): in-app logcat, started only in the foreground (consent prompt shown;
   background = auto-declined), keeps running after; exit → restart on the next foreground. Stopped when the helper takes over.
   Triggers within 500 ms = one (handover)
+
+## Image/file clipboard from the laptop (ClipFile.kt)
+
+- kdeconnectd sends a copied image as `kdeconnect.clipboard.file` (body only `filename`, `<ms>.PNG`; PNG payload),
+  a copied file the same way with its real name; only if the phone lists the type in `incomingCapabilities`
+- Payload (cap 50 MB, kdeconnectd's default) → `cache/clipboard/<ms>/<name>` → clip with a `ClipFileProvider`
+  content URI (`${applicationId}.clipboard`); newest 5 kept. Not in the text history
+- Phone → laptop images: not yet (#10)
 
 ## Pairing (Home)
 

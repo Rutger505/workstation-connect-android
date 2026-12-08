@@ -57,6 +57,7 @@ class ClipboardPlugin : Plugin() {
                 }
                 return true
             }
+            com.rutger.workstationconnect.ClipFile.PACKET_TYPE -> return com.rutger.workstationconnect.ClipFile.fromLaptop(context, np) // workstation-connect: image/file clipboard from the laptop
             else -> throw UnsupportedOperationException("Unknown packet type: ${np.type}")
         }
     }
@@ -109,7 +110,7 @@ class ClipboardPlugin : Plugin() {
         ClipboardListener.instance(context).removeObserver(observer)
     }
 
-    override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT)
+    override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, com.rutger.workstationconnect.ClipFile.PACKET_TYPE) // workstation-connect: + clipboard.file
 
     override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT)
 
