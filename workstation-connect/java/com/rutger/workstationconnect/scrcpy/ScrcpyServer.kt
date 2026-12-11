@@ -11,7 +11,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.SecureRandom
 import java.util.ArrayDeque
-import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 /**
@@ -21,7 +20,7 @@ import java.util.zip.ZipFile
  */
 class ScrcpyServer {
     private val log = AppLog.tag("scrcpy")
-    private var proc: java.lang.Process? = null
+    private var proc: ServerProcess? = null
     private var scid = 0
     private val tail = ArrayDeque<String>()
     private var startedAt = 0L
@@ -70,16 +69,12 @@ class ScrcpyServer {
             return "FAIL stage=copy jar: ${e.javaClass.simpleName}: ${e.message}"
         }
         scid = SecureRandom().nextInt() and 0x7fffffff
-        val cmd = listOf("app_process", "/", "com.genymobile.scrcpy.Server") + ScrcpyProbe.serverArgs(scid)
         return try {
-            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
-            pb.environment()["CLASSPATH"] = JAR_PATH
-            startedAt = SystemClock.elapsedRealtime()
-            val p = pb.start()
-            proc = p
             synchronized(tail) { tail.clear() }
-            Thread({ pump(p) }, "scrcpy-server-out").apply { isDaemon = true }.start()
-            log.i("server spawned: ${cmd.joinToString(" ")}")
+            startedAt = SystemClock.elapsedRealtime()
+            proc = ServerProcess.spawn(JAR_PATH, ScrcpyProbe.serverArgs(scid), log, onLine = { line ->
+                synchronized(tail) { tail.addLast(line.take(300)); while (tail.size > TAIL_LINES) tail.removeFirst() }
+            }, onExit = {})
             "OK scid=%08x socket=${socketName()}".format(scid)
         } catch (e: Exception) {
             log.e("spawn failed", e)
@@ -92,12 +87,8 @@ class ScrcpyServer {
     fun stop(): String {
         val p = proc ?: return "no server running"
         proc = null
-        val alive = p.isAlive
-        if (alive) {
-            p.destroy()
-            if (!p.waitFor(2, TimeUnit.SECONDS)) { log.w("server ignored SIGTERM, killing"); p.destroyForcibly(); p.waitFor(2, TimeUnit.SECONDS) }
-        }
-        val code = runCatching { p.exitValue() }.getOrDefault(-999)
+        val alive = p.alive
+        val code = p.stop()
         val out = synchronized(tail) { tail.joinToString(" | ") }
         log.i("server stopped: ${if (alive) "killed by us" else "had exited itself"}, exit $code after ${SystemClock.elapsedRealtime() - startedAt} ms")
         out.split(" | ").filter { it.isNotBlank() }.forEach { log.d("server out: $it") }
@@ -105,14 +96,6 @@ class ScrcpyServer {
     }
 
     fun socketName() = ScrcpyProbe.socketName(scid)
-
-    private fun pump(p: java.lang.Process) {
-        runCatching {
-            p.inputStream.bufferedReader().forEachLine { line ->
-                synchronized(tail) { tail.addLast(line.take(300)); while (tail.size > TAIL_LINES) tail.removeFirst() }
-            }
-        }.onFailure { log.d("server output reader ended: ${it.javaClass.simpleName}") }
-    }
 
     private fun debugState(): String {
         fun setting(key: String) = runCatching {

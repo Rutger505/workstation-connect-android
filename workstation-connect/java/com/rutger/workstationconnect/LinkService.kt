@@ -30,6 +30,7 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
+import com.rutger.workstationconnect.screen.ScreenSession
 import com.rutger.workstationconnect.ui.HomeActivity
 import com.rutger.workstationconnect.update.Updater
 import org.kde.kdeconnect.BackgroundService
@@ -339,6 +340,9 @@ class LinkService : Service() {
             Proto.CMD_TAILSCALE_ADDR ->
                 if (payload.size < 5) log.w("laptop: tailscale-addr frame of ${payload.size} bytes ignored (${c.label})")
                 else Tailscale.laptopSent(this, c.address, payload.copyOfRange(1, 5))
+            Proto.CMD_SCREEN ->
+                if (payload.size < 2) log.w("laptop: screen frame without request id ignored (${c.label})")
+                else ScreenSession.request(c.label, payload[1], c::send)
             Proto.CMD_RETIRED_BT_OFF, Proto.CMD_RETIRED_ON_BT ->
                 log.w("laptop: ${Proto.cmdName(cmd)} command ignored (${c.label}, old laptop app?)")
             else -> log.w("laptop: ${Proto.cmdName(cmd)} command ignored (${c.label}, newer laptop app?)")

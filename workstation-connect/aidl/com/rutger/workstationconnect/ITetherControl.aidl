@@ -1,6 +1,7 @@
 package com.rutger.workstationconnect;
 
 import com.rutger.workstationconnect.IClipWatchCallback;
+import com.rutger.workstationconnect.IScreenCallback;
 
 // Runs inside the Shizuku UserService (shell uid). Results are human-readable; "OK" prefix = success.
 interface ITetherControl {
@@ -21,5 +22,9 @@ interface ITetherControl {
     // Server only, for the app-process connect test: "OK scid=… socket=<name>" / "FAIL …"; stop returns exit + output tail.
     String scrcpyStart(String apkPath) = 8;
     String scrcpyStop() = 9;
+    // Screen session (scrcpy/ScreenHost): TCP listener for one laptop, auth with key, relays scrcpy-server.
+    // "OK port=<n>" / "FAIL …". Replaces a running session. key never logged.
+    String screenOpen(int session, in byte[] key, IScreenCallback callback) = 10;
+    String screenClose(String reason) = 11;
     void destroy() = 16777114; // Shizuku's reserved destroy transaction
 }
