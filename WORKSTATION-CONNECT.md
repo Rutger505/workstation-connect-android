@@ -67,7 +67,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 ## Tailscale
 
 - KDE Connect without shared LAN (eduroam client isolation): both sides always on Tailscale, swap IPv4s over the link (`Tailscale.kt`)
-- Ours: ConnectivityManager VPN network with an IPv4 in 100.64.0.0/10 in its LinkProperties, re-read (never cached) on VPN
+- Ours: ConnectivityManager VPN network with an IPv4 in 100.64.0.0/10 in its LinkProperties (`TailscaleLogic.pick`:
+  stable order; never interface scans: mobile data rmnet has a carrier CGNAT 100.64/10 address too), re-read (never cached) on VPN
   network callbacks, package (un)suspend broadcasts, Battery Saver change (+15 s) (`LinkService`) + 10 min tick;
   bytes 4-7 of every state frame, change → state frame + `ForceRefreshConnections`
 - Paused Tailscale app (`com.tailscale.ipn` suspended: Extreme Battery Saver, Digital Wellbeing): its VPN stays up with the old
