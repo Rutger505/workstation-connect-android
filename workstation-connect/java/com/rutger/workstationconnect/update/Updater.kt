@@ -69,7 +69,7 @@ object Updater {
     private const val WORKER_INTERVAL_MIN = 15L // WorkManager minimum; LinkService checks every 10 min
     /** A silent install of a version that failed is retried by the periodic check after this. */
     private const val RETRY_FAILED_MS = 60 * 60_000L
-    private const val NOTIFICATION_ID = 7703 // LinkService uses 7702, status notification 1
+    private const val NOTIFICATION_ID = 7705 // 7702 Shizuku, 7703 BatterySaver, 7704 Tailscale, status notification 1
     private const val PREFS = "wsconnect-update"
 
     private val baseUrl = BuildConfig.UPDATE_URL.trimEnd('/')
