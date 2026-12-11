@@ -28,6 +28,16 @@ object ClipSend {
     private val log = AppLog.tag("clipsend")
 
     // One at a time, off the main thread: reading another app's content URI can be slow.
+    // Text form (content URI) of the current file clip, phone- or laptop-side: never sent as text,
+    // also not by upstream's reconnect resend (ClipboardPlugin.sendConnectPacket hook).
+    @Volatile private var fileClipText: String? = null
+
+    @JvmStatic
+    fun markFileClip(text: String?) { fileClipText = text }
+
+    @JvmStatic
+    fun isFileClipText(text: String?): Boolean = text != null && text == fileClipText
+
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-clipsend").apply { isDaemon = true } }
 
     /**
@@ -42,6 +52,7 @@ object ClipSend {
         val mimes = (0 until (description?.mimeTypeCount ?: 0)).map { description.getMimeType(it) }
         if (!ClipSendLogic.isFileClip(item.text != null, uri != null, mimes)) return false
         uri!!
+        markFileClip(item.coerceToText(context).toString())
         val app = context.applicationContext
         if (uri.authority == "${app.packageName}.clipboard") {
             log.d("image clip skipped: our own clip from the laptop")

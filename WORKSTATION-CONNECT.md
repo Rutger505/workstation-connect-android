@@ -19,7 +19,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
     constructor's logcat thread → `ClipWatch.start` (see "Clipboard auto sync"); `setClip` for `ClipFile` (no URI echo);
     `onClipboardChanged` → `ClipSend.fromPhone` (image clips, see "Image/file clipboard")
   - `src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt`: `kdeconnect.clipboard.file` in
-    `supportedPacketTypes` + `outgoingPacketTypes` + `onPacketReceived` → `ClipFile.fromLaptop` (see "Image/file clipboard")
+    `supportedPacketTypes` + `outgoingPacketTypes` + `onPacketReceived` → `ClipFile.fromLaptop`;
+    `sendConnectPacket` skips `ClipSend.isFileClipText` (see "Image/file clipboard")
   - `src/main/java/org/kde/kdeconnect/ui/MainActivity.kt`: `onCreate` → `HomeRedirect.toHome` (notifications/shortcuts land in our UI)
   - `src/main/java/org/kde/kdeconnect/ui/SettingsFragment.kt`: Bluetooth switch removed (always on, forced in `WsConnect.init`)
   - `src/main/java/org/kde/kdeconnect/BackgroundService.kt`: `createForegroundNotification` public, returns via `StatusNotification.decorate`

@@ -85,6 +85,7 @@ class ClipboardPlugin : Plugin() {
 
     private fun sendConnectPacket() {
         val content = ClipboardListener.instance(context).currentContent ?: return // Send clipboard only if it had been initialized
+        if (com.rutger.workstationconnect.ClipSend.isFileClipText(content)) return // workstation-connect: image/file clip, never its URI as text (#10)
         if (ClipboardListener.instance(context).currentContentType == ClipboardListener.ClipboardContentType.Password &&
             preferences.getBoolean(
                 context.getString(R.string.clipboard_preference_key_skip_sensitive),
