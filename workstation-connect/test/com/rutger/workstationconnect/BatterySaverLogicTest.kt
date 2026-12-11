@@ -4,6 +4,7 @@ package com.rutger.workstationconnect
 import com.rutger.workstationconnect.BatterySaverLogic.Decision
 import com.rutger.workstationconnect.BatterySaverLogic.Warning
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,5 +117,18 @@ class BatterySaverLogicTest {
         assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(15, 1)) // dynamic schedule
         assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(null, null)) // unreadable
         assertEquals(BatterySaverLogic.FALLBACK_TRIGGER, BatterySaverLogic.trigger(150, 0))
+    }
+
+    @Test
+    fun textsMentionTailscaleOnlyWhenInstalled() {
+        for (w in Warning.entries) {
+            val (title, with) = BatterySaverLogic.texts(w, 20, tailscale = true)
+            val (title2, without) = BatterySaverLogic.texts(w, 20, tailscale = false)
+            assertEquals(title, title2)
+            assertTrue(w.name, with.contains("Tailscale") && with.contains("essentiële apps"))
+            assertFalse(w.name, without.contains("Tailscale"))
+            assertTrue(w.name, with.startsWith(without))
+        }
+        assertTrue(BatterySaverLogic.texts(Warning.LOW_BATTERY, 15, false).first.contains("15%"))
     }
 }

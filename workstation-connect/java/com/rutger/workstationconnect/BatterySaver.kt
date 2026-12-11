@@ -100,19 +100,10 @@ class BatterySaver(private val c: Context, private val inUse: () -> Boolean) {
     }
 
     private fun show(d: BatterySaverLogic.Decision.Show) {
-        log.i("battery saver warning ${if (d.alert) "shown" else "updated"}: ${d.warning} (${d.why})")
-        val title = when (d.warning) {
-            BatterySaverLogic.Warning.LOW_BATTERY -> "Batterij bijna op ${trigger}%: laptop-internet valt straks weg"
-            BatterySaverLogic.Warning.ACT_NOW -> "Laad je telefoon op: laptop-internet valt zo weg"
-            BatterySaverLogic.Warning.SAVER_ON -> "Batterijbesparing staat aan: laptop-internet kan wegvallen"
-        }
-        val text = when (d.warning) {
-            BatterySaverLogic.Warning.LOW_BATTERY -> "Rond ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot."
-            BatterySaverLogic.Warning.ACT_NOW -> "Bij ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot. " +
-                "Sluit de oplader aan, of open de app daarna en hef de pauze op."
-            BatterySaverLogic.Warning.SAVER_ON -> "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
-                "Open de app en hef de pauze op, of sluit de oplader aan."
-        }
+        val tailscale = Tailscale.maybeInstalled(c)
+        log.i("battery saver warning ${if (d.alert) "shown" else "updated"}: ${d.warning} (${d.why}" +
+            "${if (tailscale) ", mentions tailscale" else ", tailscale not installed"})")
+        val (title, text) = BatterySaverLogic.texts(d.warning, trigger, tailscale)
         // Tap opens the app: once paused, opening it is where Android offers to unpause
         val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
         if (launch == null) log.w("battery saver warning: no launch intent, notification has no tap action")
@@ -216,6 +207,28 @@ class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin:
         const val FALLBACK_TRIGGER = 20
         /** Settings.Global.AUTOMATIC_POWER_SAVE_MODE value for "based on percentage". */
         const val MODE_PERCENTAGE = 0
+
+        /**
+         * Notification title + text. [tailscale] installed: EBS pauses it too unless it's an essential app, killing
+         * KDE Connect over Tailscale (suggesting essential is fine for Tailscale, unlike for our own app).
+         */
+        fun texts(w: Warning, trigger: Int, tailscale: Boolean): Pair<String, String> {
+            val title = when (w) {
+                Warning.LOW_BATTERY -> "Batterij bijna op ${trigger}%: laptop-internet valt straks weg"
+                Warning.ACT_NOW -> "Laad je telefoon op: laptop-internet valt zo weg"
+                Warning.SAVER_ON -> "Batterijbesparing staat aan: laptop-internet kan wegvallen"
+            }
+            val text = when (w) {
+                Warning.LOW_BATTERY -> "Rond ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot."
+                Warning.ACT_NOW -> "Bij ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot. " +
+                    "Sluit de oplader aan, of open de app daarna en hef de pauze op."
+                Warning.SAVER_ON -> "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
+                    "Open de app en hef de pauze op, of sluit de oplader aan."
+            }
+            val ts = if (tailscale) " Tailscale wordt ook gepauzeerd (KDE Connect via Tailscale valt weg), " +
+                "tenzij het bij de essentiële apps van Extreme batterijbesparing staat." else ""
+            return title to text + ts
+        }
 
         fun trigger(setting: Int?, mode: Int?): Int =
             if (setting != null && setting in 1..99 && (mode == null || mode == MODE_PERCENTAGE)) setting else FALLBACK_TRIGGER

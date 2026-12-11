@@ -46,8 +46,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 
 ## Link (LinkService)
 
-- Wire protocol (v6, classic Bluetooth RFCOMM): single source in the laptop repo README
-  ([Protocol v6](https://github.com/Rutger505/workstation-connect#how-it-works)); constants in `workstation-connect/.../Proto.kt`, keep in sync with the laptop's `proto.rs`
+- Wire protocol (v7, classic Bluetooth RFCOMM): single source in the laptop repo README
+  ([Protocol v7](https://github.com/Rutger505/workstation-connect#how-it-works)); constants in `workstation-connect/.../Proto.kt`, keep in sync with the laptop's `proto.rs`
 - `LinkService` = RFCOMM server (`listenUsingRfcommWithServiceRecord`, secure: bonded + encrypted only); the laptop pages the phone, no advertising
 - Multiple clients (laptop + desktop): one reader thread + one writer per socket, an I/O error closes only that client.
   Accept failure while Bluetooth is on → server reopened with backoff (2 s doubling to 60 s)
@@ -60,15 +60,19 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 - `LinkService` owns `BatterySaver`: notification 7703 (channel `highpriority`, not ongoing so NotificationsPlugin forwards it to the
   laptop), each step alerting once while discharging: <= trigger + 5 % heads-up, <= trigger + 1 % asks to charge, Battery Saver on.
   Cleared on charging/level above. New warnings only while the hotspot is wanted/on or a laptop is connected. Tap → opens the app
-  (paused: Android offers unpause there)
+  (paused: Android offers unpause there). Tailscale installed: text adds that it gets paused too unless essential (see "Tailscale")
 - Trigger: `Settings.Global` `low_power_trigger_level` (@Readable, no Shizuku) when `automatic_power_save_mode` = 0 (percentage), else 20.
   Decisions in `BatterySaverLogic` (JVM tests)
 
 ## Tailscale
 
 - KDE Connect without shared LAN (eduroam client isolation): both sides always on Tailscale, swap IPv4s over the link (`Tailscale.kt`)
-- Ours: up interface with an IPv4 in 100.64.0.0/10 (tun0), re-read on VPN network callbacks (`LinkService`) + 10 min tick;
+- Ours: ConnectivityManager VPN network with an IPv4 in 100.64.0.0/10 in its LinkProperties, re-read (never cached) on VPN
+  network callbacks, package (un)suspend broadcasts, Battery Saver change (+15 s) (`LinkService`) + 10 min tick;
   bytes 4-7 of every state frame, change → state frame + `ForceRefreshConnections`
+- Paused Tailscale app (`com.tailscale.ipn` suspended: Extreme Battery Saver, Digital Wellbeing): its VPN stays up with the old
+  address but is dead → reported as 0.0.0.0 + state flag 32 (v7). Notification 7704 (`highpriority`, not ongoing → forwarded)
+  while paused and a laptop Tailscale IP is known: unpause, or put Tailscale in EBS essential apps (fine for Tailscale, unlike us)
 - Laptops': cmd 6 per client, stored by Bluetooth address in pref `wsconnect_tailscale_laptops` (upstream's default prefs file,
   never upstream's custom device list), 0.0.0.0 = removed, kept across restarts. LanLinkProvider merges them into its custom
   devices: identity sent there, and their packets pass `isAllowedAddress` (100.64/10 isn't private). Change → rebroadcast
