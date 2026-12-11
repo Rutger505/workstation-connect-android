@@ -71,17 +71,32 @@ object Tailscale {
         return changed
     }
 
-    /** First VPN network (that applies to us) with an IPv4 in 100.64.0.0/10: interface name to address. */
+    /**
+     * Our Tailscale address among the VPN networks (that apply to us): interface name to address. Only VPN
+     * LinkProperties count, never interface scans: on mobile data rmnet has a carrier CGNAT address in
+     * 100.64/10 too (flapped with the real one when interfaces were scanned).
+     */
     private fun vpnAddress(c: Context): Pair<String, Inet4Address>? {
         val cm = c.getSystemService(ConnectivityManager::class.java)
+        val cands = mutableListOf<TailscaleLogic.Cand>()
         @Suppress("DEPRECATION") // allNetworks: a synchronous read here beats mirroring every callback's state
-        return cm.allNetworks.firstNotNullOfOrNull { n ->
-            if (cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) return@firstNotNullOfOrNull null
-            val lp = cm.getLinkProperties(n) ?: return@firstNotNullOfOrNull null
+        for (n in cm.allNetworks) {
+            if (cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) continue
+            val lp = cm.getLinkProperties(n) ?: continue
             lp.linkAddresses.map { it.address }.filterIsInstance<Inet4Address>()
-                .firstOrNull { TailscaleLogic.isTailscale(it.address) }?.let { (lp.interfaceName ?: "vpn") to it }
+                .forEach { cands += TailscaleLogic.Cand(lp.interfaceName ?: "vpn", it.address) }
         }
+        val pick = TailscaleLogic.pick(cands)
+        val desc = cands.joinToString { "${it.iface}=${TailscaleLogic.host(it.addr)}" }
+        if (desc != lastCands) {
+            log.d("vpn ipv4s: ${desc.ifEmpty { "none" }} → ${pick?.let { "${TailscaleLogic.host(it.addr)} (${it.iface})" } ?: "none in 100.64/10"}")
+            lastCands = desc
+        }
+        return pick?.let { it.iface to (InetAddress.getByAddress(it.addr) as Inet4Address) }
     }
+
+    /** Last logged VPN candidates (debug line only on change). */
+    private var lastCands: String? = null
 
     /** Tailscale app installed / paused? UNKNOWN when the package manager fails (logged). */
     fun appState(c: Context): TailscaleLogic.App = try {
@@ -210,6 +225,13 @@ object TailscaleLogic {
 
     /** IPv4 in Tailscale's CGNAT range 100.64.0.0/10. */
     fun isTailscale(a: ByteArray): Boolean = a.size == 4 && (a[0].toInt() and 0xff) == 100 && (a[1].toInt() and 0xc0) == 64
+
+    /** An IPv4 of a VPN network's LinkProperties. */
+    class Cand(val iface: String, val addr: ByteArray)
+
+    /** First 100.64/10 candidate by interface name, then address: never flips with the network listing order. */
+    fun pick(cands: List<Cand>): Cand? = cands.filter { isTailscale(it.addr) }
+        .sortedWith(compareBy<Cand>({ it.iface }, { host(it.addr) })).firstOrNull()
 
     /** 4 bytes → dotted quad, null for 0.0.0.0 (none) or a wrong length. */
     fun host(a: ByteArray): String? =

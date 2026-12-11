@@ -76,4 +76,15 @@ class TailscaleLogicTest {
         assertEquals("flags=hotspot,tailscale-paused battery=80 signal=3 v7 ts=none",
             Proto.stateString(ip(Proto.FLAG_HOTSPOT or Proto.FLAG_TAILSCALE_PAUSED, 80, 3, 7, 0, 0, 0, 0)))
     }
+
+    @Test
+    fun pickIsOrderIndependentAndOnly100_64() {
+        val a = TailscaleLogic.Cand("tun1", ip(100, 71, 72, 62))
+        val b = TailscaleLogic.Cand("tun0", ip(10, 8, 0, 2)) // another VPN app
+        val c = TailscaleLogic.Cand("tun2", ip(100, 80, 0, 1))
+        assertEquals("tun1", TailscaleLogic.pick(listOf(a, b, c))!!.iface)
+        assertEquals("tun1", TailscaleLogic.pick(listOf(c, b, a))!!.iface)
+        assertNull(TailscaleLogic.pick(listOf(b)))
+        assertNull(TailscaleLogic.pick(emptyList()))
+    }
 }
