@@ -71,6 +71,7 @@ object ClipFile {
         try {
             val uri = FileProvider.getUriForFile(app, "${app.packageName}.clipboard", file)
             val clip = ClipData(ClipDescription(name, arrayOf(mime)), ClipData.Item(uri))
+            ClipSend.markFileClip(ClipData.Item(uri).coerceToText(app).toString())
             if (!ClipboardListener.instance(app).setClip(clip)) {
                 log.w("file clip not set: clipboard listener not ready yet")
                 dir.deleteRecursively()

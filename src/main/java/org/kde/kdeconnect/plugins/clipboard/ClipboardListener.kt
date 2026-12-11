@@ -69,6 +69,7 @@ class ClipboardListener {
             updateTimestamp = System.currentTimeMillis()
             currentContent = content
             currentContentType = contentType
+            if (com.rutger.workstationconnect.ClipSend.fromPhone(context, clip)) return // workstation-connect: image clip → laptop as file (#10), not its URI as text
 
             for (observer in observers) {
                 observer.clipboardChanged(content, contentType)

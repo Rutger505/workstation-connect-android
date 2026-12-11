@@ -85,6 +85,7 @@ class ClipboardPlugin : Plugin() {
 
     private fun sendConnectPacket() {
         val content = ClipboardListener.instance(context).currentContent ?: return // Send clipboard only if it had been initialized
+        if (com.rutger.workstationconnect.ClipSend.isFileClipText(content)) return // workstation-connect: image/file clip, never its URI as text (#10)
         if (ClipboardListener.instance(context).currentContentType == ClipboardListener.ClipboardContentType.Password &&
             preferences.getBoolean(
                 context.getString(R.string.clipboard_preference_key_skip_sensitive),
@@ -112,7 +113,7 @@ class ClipboardPlugin : Plugin() {
 
     override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, com.rutger.workstationconnect.ClipFile.PACKET_TYPE) // workstation-connect: + clipboard.file
 
-    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT)
+    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, com.rutger.workstationconnect.ClipFile.PACKET_TYPE) // workstation-connect: + clipboard.file (ClipSend)
 
     override fun getUiButtons(): List<PluginUiButton> {
         return if (!canSyncAutomatically(context)) {
