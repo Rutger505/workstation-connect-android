@@ -50,4 +50,30 @@ class TailscaleLogicTest {
             Proto.stateString(ip(0, 80, 3, 6, 100, 64, 0, 2)))
         assertEquals("flags=none battery=80 signal=3 v6 ts=none", Proto.stateString(ip(0, 80, 3, 6, 0, 0, 0, 0)))
     }
+
+    @Test
+    fun pausedAppReportsNoAddress() {
+        val vpn = ip(100, 124, 163, 17)
+        TailscaleLogic.own(vpn, TailscaleLogic.App.PAUSED, wasPaused = false).let { assertNull(it.ip); assertTrue(it.paused) }
+        TailscaleLogic.own(vpn, TailscaleLogic.App.ACTIVE, wasPaused = true).let { assertEquals(vpn, it.ip); assertFalse(it.paused) }
+        TailscaleLogic.own(null, TailscaleLogic.App.ACTIVE, wasPaused = false).let { assertNull(it.ip); assertFalse(it.paused) }
+        // Not installed but some VPN in 100.64/10 (other Tailscale build): its address as is
+        TailscaleLogic.own(vpn, TailscaleLogic.App.MISSING, wasPaused = true).let { assertEquals(vpn, it.ip); assertFalse(it.paused) }
+        // Package manager failed: keep the last paused state
+        TailscaleLogic.own(vpn, TailscaleLogic.App.UNKNOWN, wasPaused = true).let { assertNull(it.ip); assertTrue(it.paused) }
+        TailscaleLogic.own(vpn, TailscaleLogic.App.UNKNOWN, wasPaused = false).let { assertEquals(vpn, it.ip); assertFalse(it.paused) }
+    }
+
+    @Test
+    fun warnOnlyWhenPausedAndLaptopsExpectTailscale() {
+        assertTrue(TailscaleLogic.warn(paused = true, laptops = 1))
+        assertFalse(TailscaleLogic.warn(paused = true, laptops = 0))
+        assertFalse(TailscaleLogic.warn(paused = false, laptops = 2))
+    }
+
+    @Test
+    fun stateStringShowsTailscalePaused() {
+        assertEquals("flags=hotspot,tailscale-paused battery=80 signal=3 v7 ts=none",
+            Proto.stateString(ip(Proto.FLAG_HOTSPOT or Proto.FLAG_TAILSCALE_PAUSED, 80, 3, 7, 0, 0, 0, 0)))
+    }
 }

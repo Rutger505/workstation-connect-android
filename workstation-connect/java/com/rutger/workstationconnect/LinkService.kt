@@ -24,6 +24,7 @@ import android.net.NetworkRequest
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -89,6 +90,8 @@ class LinkService : Service() {
     }
 
     private val shizukuWarning = Runnable(::showShizukuWarning)
+    /** Extreme Battery Saver pauses apps shortly after Battery Saver turns on: look again a bit later. */
+    private val tailscaleRecheck = Runnable(::refreshTailscale)
     private var shizukuWarned = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -112,6 +115,20 @@ class LinkService : Service() {
                         }
                         else -> log.d("bluetooth state ${intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)}: ignored")
                     }
+                // Tailscale app paused/unpaused (Extreme Battery Saver, Digital Wellbeing)
+                Intent.ACTION_PACKAGES_SUSPENDED, Intent.ACTION_PACKAGES_UNSUSPENDED -> {
+                    val pkgs = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_PACKAGE_LIST).orEmpty()
+                    if (Tailscale.PACKAGE in pkgs) {
+                        log.d("${intent.action?.substringAfterLast('.')?.lowercase()} incl. tailscale: re-checking")
+                        refreshTailscale()
+                    }
+                }
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
+                    log.d("battery saver changed: re-checking tailscale now + in ${TAILSCALE_RECHECK_MS / 1000} s")
+                    refreshTailscale()
+                    main.removeCallbacks(tailscaleRecheck)
+                    main.postDelayed(tailscaleRecheck, TAILSCALE_RECHECK_MS)
+                }
             }
         }
     }
@@ -146,11 +163,14 @@ class LinkService : Service() {
         registerReceiver(receiver, IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(Intent.ACTION_PACKAGES_SUSPENDED)
+            addAction(Intent.ACTION_PACKAGES_UNSUSPENDED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }, RECEIVER_EXPORTED)
         runCatching {
             getSystemService(TelephonyManager::class.java).registerTelephonyCallback(mainExecutor, signalCallback)
         }.onFailure { log.w("signal listener not registered, signal stays unknown", it) }
-        Tailscale.refreshOwn()
+        Tailscale.refreshOwn(this)
         runCatching {
             getSystemService(ConnectivityManager::class.java).registerNetworkCallback(NetworkRequest.Builder()
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
@@ -175,8 +195,10 @@ class LinkService : Service() {
         main.removeCallbacks(tick)
         main.removeCallbacks(goneTimeout)
         main.removeCallbacks(shizukuWarning)
+        main.removeCallbacks(tailscaleRecheck)
         cancelShizukuWarning()
         batterySaver.stop()
+        Tailscale.clearWarning(this)
         Tether.unlisten(tetherListener)
         runCatching { unregisterReceiver(receiver) }.onFailure { log.w("unregister receiver", it) }
         runCatching { getSystemService(TelephonyManager::class.java).unregisterTelephonyCallback(signalCallback) }
@@ -398,12 +420,13 @@ class LinkService : Service() {
         if (Tether.hotspotOn) flags = flags or Proto.FLAG_HOTSPOT
         if (Tether.wanted) flags = flags or Proto.FLAG_WANTED
         if (Tether.lastError) flags = flags or Proto.FLAG_ERROR
+        if (Tailscale.paused) flags = flags or Proto.FLAG_TAILSCALE_PAUSED
         return byteArrayOf(flags.toByte(), battery.toByte(), signal.toByte(), Proto.VERSION) + Tailscale.ownBytes()
     }
 
-    /** Main thread only. Re-reads our Tailscale IP; on change: state frame + identity to the laptops' Tailscale IPs. */
+    /** Main thread only. Re-reads our Tailscale IP + paused state; on change: state frame + identity to the laptops' Tailscale IPs. */
     private fun refreshTailscale() {
-        if (!running || !Tailscale.refreshOwn()) return
+        if (!running || !Tailscale.refreshOwn(this)) return
         pushState()
         Tailscale.rebroadcastIfLaptops(this)
     }
@@ -467,6 +490,7 @@ class LinkService : Service() {
         const val BACKOFF_MAX_MS = 60_000L
         const val SHIZUKU_NOTIFICATION_ID = 7702
         const val SHIZUKU_GRACE_MS = 15_000L
+        const val TAILSCALE_RECHECK_MS = 15_000L
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         private const val SDP_NAME = "Workstation Connect"
         private const val OLD_PREFS = "wsconnect_link"

@@ -2,7 +2,7 @@
 
 Fork of KDE Connect Android (GPL) = phone side of workstation-connect: own home screen, auto hotspot (Bluetooth RFCOMM control link + Shizuku tethering), trackpad.
 `WORKSTATION-CONNECT.md` = layout, upstream hooks, upstream merges, build, updates + publish, log upload, emulator test. `README.md` is upstream's: don't edit.
-Link protocol: single source in the laptop repo README (Rutger505/workstation-connect, "Protocol v6"); change it there + `Proto.kt` + `proto.rs` together, bump `Proto.VERSION`.
+Link protocol: single source in the laptop repo README (Rutger505/workstation-connect, "Protocol v7"); change it there + `Proto.kt` + `proto.rs` together, bump `Proto.VERSION`.
 
 ## Rules
 
@@ -21,7 +21,7 @@ Link protocol: single source in the laptop repo README (Rutger505/workstation-co
 - Shizuku tethering: run as UserService (shell uid has TETHER_PRIVILEGED); `TetheringManager.startTethering/stopTethering` are @SystemApi → reflection; rebase context onto `com.android.shell` (TetheringService checks package vs uid); try `setExemptFromEntitlementCheck(true)` first. Reference github.com/carlelieser/shizzi: no license, read, don't copy.
 - Shizuku UserService process also runs `App.onCreate`: main-process-only init guarded by process name (`WsConnect.isHelperProcess`).
 - Shizuku needs a wireless-debugging restart after every phone reboot; wireless debugging only works on Wi-Fi. Reboot on the road = no auto hotspot until some Wi-Fi. `LinkService` warns (notification 7702, 15 s grace) while `Tether.ready` is false.
-- Extreme Battery Saver pauses the app and stops the hotspot (even for essential apps); `BatterySaver` warns ahead (7703, WORKSTATION-CONNECT.md).
+- Extreme Battery Saver pauses the app and stops the hotspot (even for essential apps); `BatterySaver` warns ahead (7703, WORKSTATION-CONNECT.md). It pauses Tailscale too: VPN stays up with a dead address → `Tailscale` reports none + flag, warns (7704).
 - Android kills background links: foreground service + battery optimization exemption.
 - No new `logcat` readers in the app (upstream logs: `KdeLog` redirect): with READ_LOGS each app-uid start needs consent, background = declined + cached 60 s. Only `ClipWatch` fallback runs one.
 - Background clipboard reads (Android 10+): READ_CLIPBOARD appop doesn't help; upstream's READ_LOGS trick (granted via Shizuku shell, plus SYSTEM_ALERT_WINDOW), logcat in `ClipWatch`: in the Shizuku helper (shell uid, no consent prompt); without helper in-app, started only in the foreground (consent prompt shown, not auto-declined). Password filter = `ClipDescription.EXTRA_IS_SENSITIVE`.
