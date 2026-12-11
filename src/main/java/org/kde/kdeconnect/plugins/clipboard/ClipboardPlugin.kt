@@ -112,7 +112,7 @@ class ClipboardPlugin : Plugin() {
 
     override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, com.rutger.workstationconnect.ClipFile.PACKET_TYPE) // workstation-connect: + clipboard.file
 
-    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT)
+    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, com.rutger.workstationconnect.ClipFile.PACKET_TYPE) // workstation-connect: + clipboard.file (ClipSend)
 
     override fun getUiButtons(): List<PluginUiButton> {
         return if (!canSyncAutomatically(context)) {
