@@ -18,6 +18,9 @@ import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLongArray
@@ -39,7 +42,7 @@ class ScreenHost {
         if (key.size != ScreenWire.KEY_LEN) return "FAIL key must be ${ScreenWire.KEY_LEN} bytes".also { log.w("open: $it") }
         val s = Session(id, key.copyOf(), callback)
         try {
-            callback.asBinder().linkToDeath({ s.end("app process gone") }, 0)
+            callback.asBinder().linkToDeath(s.death, 0)
         } catch (e: RemoteException) {
             log.w("open: app process already gone", e)
             return "FAIL app process gone"
@@ -72,11 +75,14 @@ class ScreenHost {
         private val closeables: MutableSet<Closeable> = ConcurrentHashMap.newKeySet()
         private val failedAuths = AtomicInteger()
         private val streams = AtomicInteger()
+        private val accepted = AtomicInteger()
+        private val streamIndexes: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+        val death = android.os.IBinder.DeathRecipient { end("app process gone") }
         /** Per stream index: [i*2] phone → laptop, [i*2+1] laptop → phone (bytes of payload). */
         private val bytes = AtomicLongArray(6)
         private val jar = File("/data/local/tmp/workstation-connect-scrcpy-$sid.jar")
         private lateinit var listener: ServerSocket
-        private var idle: Thread? = null
+        private var idle: ScheduledFuture<*>? = null
         @Volatile private var control: Conn? = null
         @Volatile private var server: ServerProcess? = null
         @Volatile private var scid: String? = null
@@ -86,14 +92,16 @@ class ScreenHost {
         fun listen() {
             listener = ServerSocket(0) // wildcard: every interface, only while this session lives
             closeables.add(listener)
-            log.i("session $sid: listening on port $port")
+            // Inbound TCP to the shell uid over hotspot/Tailscale is unverified on the Pixel (design risk 1):
+            // the idle end below says whether anything reached this listener at all.
+            log.i("session $sid: listening on ${listener.inetAddress.hostAddress}:$port (all interfaces, shell uid)")
             Thread(::acceptLoop, "screen-accept").apply { isDaemon = true }.start()
-            idle = Thread({
-                try {
-                    Thread.sleep(IDLE_MS)
-                    if (control == null) end("no laptop connected within ${IDLE_MS / 1000} s")
-                } catch (e: InterruptedException) { /* session ended or laptop authenticated */ }
-            }, "screen-idle").apply { isDaemon = true; start() }
+            idle = timer.schedule(Runnable {
+                if (control != null) return@Runnable
+                val n = accepted.get()
+                if (n == 0) log.w("session $sid: no TCP connection reached port $port in ${IDLE_MS / 1000} s: laptop gave up, or inbound to the shell-uid listener is blocked on this network (hotspot/Tailscale)")
+                end(if (n == 0) "no connection reached the listener within ${IDLE_MS / 1000} s" else "no authenticated laptop within ${IDLE_MS / 1000} s ($n connection(s))")
+            }, IDLE_MS, TimeUnit.MILLISECONDS)
             notifyLog()
         }
 
@@ -104,6 +112,7 @@ class ScreenHost {
                     return
                 }
                 closeables.add(s)
+                if (accepted.incrementAndGet() == 1) log.i("session $sid: first connection reached the listener from ${s.inetAddress?.hostAddress}")
                 Thread({ handle(s) }, "screen-conn").apply { isDaemon = true }.start()
             }
         }
@@ -113,6 +122,9 @@ class ScreenHost {
             val c0 = SystemClock.elapsedRealtime()
             val hello: ScreenWire.Hello
             val conn: Conn
+            // Whole hello + AUTH within HANDSHAKE_MS (soTimeout alone is per read: a trickling peer would reset it).
+            val timedOut = AtomicBoolean(false)
+            val deadline = timer.schedule(Runnable { timedOut.set(true); close(s) }, HANDSHAKE_MS.toLong(), TimeUnit.MILLISECONDS)
             try {
                 s.tcpNoDelay = true
                 s.soTimeout = HANDSHAKE_MS
@@ -126,15 +138,20 @@ class ScreenHost {
                 val (c2s, s2c) = ScreenWire.keys(key, hello.nonce, serverNonce)
                 conn = Conn(s, input, out, ScreenWire.Aead(c2s, hello.raw, false), ScreenWire.Aead(s2c, hello.raw, true))
                 val auth = try { ScreenWire.readRecord(input, ScreenWire.AUTH_MAX_RECORD) } catch (e: SocketTimeoutException) { throw e } catch (e: IOException) {
+                    if (timedOut.get()) throw e
                     return authFailed(s, peer, "bad AUTH record: ${e.message}")
                 } ?: return authFailed(s, peer, "closed before AUTH")
                 val pt = try { conn.open.open(auth) } catch (e: GeneralSecurityException) { return authFailed(s, peer, "wrong key") }
                 if (pt.size != 1 || pt[0] != ScreenWire.T_AUTH) return authFailed(s, peer, "first record not AUTH")
+                deadline.cancel(false)
+                if (timedOut.get()) throw SocketTimeoutException()
                 s.soTimeout = 0
-            } catch (e: SocketTimeoutException) {
-                return authFailed(s, peer, "handshake timeout ${HANDSHAKE_MS / 1000} s")
             } catch (e: IOException) {
+                deadline.cancel(false)
+                if (e is SocketTimeoutException || timedOut.get()) return authFailed(s, peer, "no AUTH within ${HANDSHAKE_MS / 1000} s")
                 return drop(s, "w", "handshake with $peer failed: ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                deadline.cancel(false)
             }
             log.d("session $sid: $peer authenticated (${if (hello.kind == ScreenWire.KIND_CONTROL) "control" else "stream ${hello.index}"}) in ${SystemClock.elapsedRealtime() - c0} ms")
             try {
@@ -165,7 +182,7 @@ class ScreenHost {
                 if (control != null) { c.send(ScreenWire.T_ERR, "control already connected"); close(c.socket); return log.w("session $sid: second control connection from $peer refused") }
                 control = c
             }
-            idle?.interrupt()
+            idle?.cancel(false)
             log.i("session $sid: laptop $peer connected")
             c.send(ScreenWire.T_OK)
             notifyLog()
@@ -241,9 +258,15 @@ class ScreenHost {
 
         private fun stream(c: Conn, index: Int) {
             val sc = scid
-            if (sc == null || index !in 0..2) {
-                log.w("session $sid: stream $index refused (${if (sc == null) "server not started" else "bad index"})")
-                c.send(ScreenWire.T_ERR, if (sc == null) "server not started" else "bad stream index")
+            val why = when {
+                sc == null -> "server not started"
+                index !in 0..2 -> "bad stream index"
+                !streamIndexes.add(index) -> "stream $index already open"
+                else -> null
+            }
+            if (why != null) {
+                log.w("session $sid: stream $index refused ($why)")
+                c.send(ScreenWire.T_ERR, why)
                 return close(c.socket)
             }
             val c0 = SystemClock.elapsedRealtime()
@@ -292,7 +315,8 @@ class ScreenHost {
         /** Idempotent, first reason wins. Any thread. */
         fun end(reason: String) {
             if (!ended.compareAndSet(false, true)) return
-            idle?.interrupt()
+            idle?.cancel(false)
+            try { cb.asBinder().unlinkToDeath(death, 0) } catch (e: java.util.NoSuchElementException) { log.d("session $sid: death link already gone") }
             closeables.forEach(::close)
             val code = server?.stop() ?: exitCode
             if (jar.exists() && !jar.delete()) log.w("session $sid: could not delete $jar")
@@ -331,6 +355,8 @@ class ScreenHost {
     }
 
     private companion object {
+        /** Idle + handshake deadlines of every session. */
+        val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "screen-timer").apply { isDaemon = true } }
         const val IDLE_MS = 30_000L
         const val HANDSHAKE_MS = 5_000
         const val STREAM_CONNECT_MS = 10_000L
