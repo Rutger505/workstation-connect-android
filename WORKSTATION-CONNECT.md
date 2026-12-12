@@ -167,6 +167,14 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
 `dumpsys activity services com.rutger.workstationconnect` shows LinkService. Fake tethering (as `adb root`):
 `am broadcast -a android.net.conn.TETHER_STATE_CHANGED --esal tetherArray wlan1` (`rndis0` = idle again).
 
+## Screen session (Shizuku)
+
+- Laptop `screen` fallback when wireless debugging can't reach the phone: laptop scrcpy with a fake `adb`, its jar + streams over TCP to the helper. Wire format + test vector: laptop README ("Screen session wire format"), protocol v8 cmd 7 / reply 129
+- App: `screen/ScreenSession.kt` (cmd 7 from `LinkService`: one-time session id + key, `screenOpen`, reply with port + own IPv4s incl. Tailscale). Helper: `scrcpy/ScreenHost.kt` (listener, auth, PUSH/START/streams), `ScreenWire.kt` (pure crypto/framing, unit test = README vector), `ServerProcess.kt` (app_process spawn, shared with the spike). AIDL 10/11 + `IScreenCallback`
+- Listener = `ServerSocket(0)` on all interfaces in the helper (shell uid has inet), only from cmd 7 until the session ends (30 s without an authenticated control connection, 5 failed auths, control EOF/STOP, server exit, any stream error, new request, app death)
+- App uid can't `connectto` shell's abstract sockets (SELinux): the helper relays. Jar comes from the laptop (`/data/local/tmp/workstation-connect-scrcpy-<session>.jar`, deleted at end): versions always match
+- Needs the Shizuku helper: wireless debugging once per boot (Pitfalls). AppLog tag `screen`; never key/nonces/content
+
 ## scrcpy spike (branch scrcpy-spike, feasibility only)
 
 - Question: can the Shizuku helper (shell uid) run scrcpy-server without adb? Later idea: laptop scrcpy with a fake `adb` (`ADB` env) tunnelling the socket over the link
