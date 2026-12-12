@@ -191,19 +191,24 @@ class ScreenHost {
             if (n >= MAX_FAILED_AUTHS) end("$n failed auths")
         }
 
+        // Every authenticated control connection is a candidate: the laptop races all addresses and closes the
+        // losers right after their handshake. The first one that sends PUSH/START claims the session; EOF on an
+        // unclaimed candidate is a no-op (README "Screen session wire format").
         private fun control(c: Conn, peer: String) {
-            synchronized(this) {
-                if (control != null) { c.send(ScreenWire.T_ERR, "control already connected"); close(c.socket); return log.w("session $sid: second control connection from $peer refused") }
-                control = c
-            }
-            idle?.cancel(false)
-            log.i("session $sid: laptop $peer connected")
+            log.d("session $sid: control candidate from $peer authenticated")
             c.send(ScreenWire.T_OK)
-            notifyLog()
             while (!ended.get()) {
-                val rec = ScreenWire.readRecord(c.input) ?: return end("laptop closed the control connection")
+                val rec = ScreenWire.readRecord(c.input)
+                if (rec == null) {
+                    if (control === c) return end("laptop closed the control connection")
+                    close(c.socket)
+                    return log.d("session $sid: unclaimed control candidate from $peer closed")
+                }
                 val pt = c.open.open(rec)
                 if (pt.isEmpty()) { c.send(ScreenWire.T_ERR, "empty record"); continue }
+                if (pt[0] == ScreenWire.T_PUSH || pt[0] == ScreenWire.T_START || pt[0] == ScreenWire.T_STOP) {
+                    if (!claim(c, peer)) { c.send(ScreenWire.T_ERR, "control already claimed"); close(c.socket); return }
+                }
                 when (pt[0]) {
                     ScreenWire.T_PUSH -> push(c, pt)
                     ScreenWire.T_START -> start(c, pt)
@@ -211,6 +216,18 @@ class ScreenHost {
                     else -> { log.w("session $sid: unknown control record type ${pt[0]}"); c.send(ScreenWire.T_ERR, "unknown record type ${pt[0]}") }
                 }
             }
+        }
+
+        private fun claim(c: Conn, peer: String): Boolean {
+            synchronized(this) {
+                if (control === c) return true
+                if (control != null) { log.w("session $sid: control from $peer refused, already claimed"); return false }
+                control = c
+            }
+            idle?.cancel(false)
+            log.i("session $sid: laptop $peer connected (control claimed)")
+            notifyLog()
+            return true
         }
 
         private fun push(c: Conn, pt: ByteArray) {
