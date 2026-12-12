@@ -12,7 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Screen session wire format v1 (laptop README "Screen without wireless debugging", laptop `screenwire.rs`).
+ * Screen session wire format v1 (laptop README "Screen session wire format", laptop `screenwire.rs`).
  * Pure: framing, HKDF, AES-256-GCM records. The phone is the server: opens c2s, seals s2c.
  *
  * - hello (client, plain): "WSCS", version 1, session u32, kind (0 control, 1 stream), stream index, client nonce (16)

@@ -10,7 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import javax.crypto.AEADBadTagException
 
-/** Test vector (generated independently with Python cryptography): laptop README "Screen without wireless debugging" (same values in laptop screenwire.rs). */
+/** Test vector (generated independently with Python cryptography): laptop README "Screen session wire format" (same values in laptop screenwire.rs). */
 class ScreenWireTest {
     private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     private val key = ByteArray(32) { it.toByte() }

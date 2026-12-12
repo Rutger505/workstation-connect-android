@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicLongArray
  * Screen session host in the Shizuku helper (shell uid): one TCP listener on all interfaces (hotspot, Wi-Fi,
  * Tailscale) per session, laptop authenticates with the one-time key from the RFCOMM reply ([ScreenWire]),
  * pushes its scrcpy-server jar, starts it, and gets each scrcpy socket relayed over its own connection.
- * Wire format: laptop README "Screen without wireless debugging". One session at a time.
+ * Wire format: laptop README "Screen session wire format". One session at a time.
  */
 class ScreenHost {
     private val log = AppLog.tag("screen")
@@ -74,8 +74,8 @@ class ScreenHost {
         private val t0 = SystemClock.elapsedRealtime()
         private val closeables: MutableSet<Closeable> = ConcurrentHashMap.newKeySet()
         private val failedAuths = AtomicInteger()
-        private val streams = AtomicInteger()
         private val accepted = AtomicInteger()
+        private val handshaking = AtomicInteger()
         private val streamIndexes: MutableSet<Int> = ConcurrentHashMap.newKeySet()
         val death = android.os.IBinder.DeathRecipient { end("app process gone") }
         /** Per stream index: [i*2] phone → laptop, [i*2+1] laptop → phone (bytes of payload). */
@@ -113,6 +113,12 @@ class ScreenHost {
                 }
                 closeables.add(s)
                 if (accepted.incrementAndGet() == 1) log.i("session $sid: first connection reached the listener from ${s.inetAddress?.hostAddress}")
+                // Each pending handshake holds a thread for ≤ HANDSHAKE_MS: cap them (listener is on every interface, also public Wi-Fi).
+                if (handshaking.incrementAndGet() > MAX_HANDSHAKES) {
+                    handshaking.decrementAndGet()
+                    drop(s, "w", "connection from ${s.inetAddress?.hostAddress} refused: $MAX_HANDSHAKES handshakes pending")
+                    continue
+                }
                 Thread({ handle(s) }, "screen-conn").apply { isDaemon = true }.start()
             }
         }
@@ -120,47 +126,55 @@ class ScreenHost {
         private fun handle(s: Socket) {
             val peer = s.inetAddress?.hostAddress ?: "?"
             val c0 = SystemClock.elapsedRealtime()
-            val hello: ScreenWire.Hello
-            val conn: Conn
             // Whole hello + AUTH within HANDSHAKE_MS (soTimeout alone is per read: a trickling peer would reset it).
             val timedOut = AtomicBoolean(false)
             val deadline = timer.schedule(Runnable { timedOut.set(true); close(s) }, HANDSHAKE_MS.toLong(), TimeUnit.MILLISECONDS)
+            val (hello, conn) = try {
+                handshake(s, peer, timedOut)
+            } finally {
+                deadline.cancel(false)
+                handshaking.decrementAndGet()
+            } ?: return
+            val what = if (hello.kind == ScreenWire.KIND_CONTROL) "control" else "stream ${hello.index}"
+            log.d("session $sid: $peer authenticated ($what) in ${SystemClock.elapsedRealtime() - c0} ms")
+            try {
+                if (hello.kind == ScreenWire.KIND_CONTROL) control(conn, peer) else stream(conn, hello.index)
+            } catch (e: Exception) { // IO, bad record (GeneralSecurityException), callback
+                if (!ended.get()) {
+                    log.e("session $sid: $what failed", e)
+                    end("$what error: ${e.javaClass.simpleName}")
+                }
+            }
+        }
+
+        /** Hello, server nonce, AUTH. Null = connection dropped (logged; failed auth counted where it was a key guess or timeout). */
+        private fun handshake(s: Socket, peer: String, timedOut: AtomicBoolean): Pair<ScreenWire.Hello, Conn>? {
             try {
                 s.tcpNoDelay = true
                 s.soTimeout = HANDSHAKE_MS
                 val input = DataInputStream(s.getInputStream().buffered(ScreenWire.STREAM_CHUNK + 64))
                 val raw = ByteArray(ScreenWire.HELLO_LEN).also(input::readFully)
-                hello = ScreenWire.parseHello(raw) ?: return drop(s, "w", "bad hello from $peer")
-                if (hello.session != id) return drop(s, "d", "hello from $peer for another session, closed")
+                val hello = ScreenWire.parseHello(raw) ?: return drop(s, "w", "bad hello from $peer").let { null }
+                if (hello.session != id) return drop(s, "d", "hello from $peer for another session, closed").let { null }
                 val serverNonce = ByteArray(ScreenWire.NONCE_LEN).also { SecureRandom().nextBytes(it) }
                 val out = s.getOutputStream()
                 out.write(serverNonce); out.flush()
                 val (c2s, s2c) = ScreenWire.keys(key, hello.nonce, serverNonce)
-                conn = Conn(s, input, out, ScreenWire.Aead(c2s, hello.raw, false), ScreenWire.Aead(s2c, hello.raw, true))
+                val conn = Conn(s, input, out, ScreenWire.Aead(c2s, hello.raw, false), ScreenWire.Aead(s2c, hello.raw, true))
                 val auth = try { ScreenWire.readRecord(input, ScreenWire.AUTH_MAX_RECORD) } catch (e: SocketTimeoutException) { throw e } catch (e: IOException) {
                     if (timedOut.get()) throw e
-                    return authFailed(s, peer, "bad AUTH record: ${e.message}")
-                } ?: return authFailed(s, peer, "closed before AUTH")
-                val pt = try { conn.open.open(auth) } catch (e: GeneralSecurityException) { return authFailed(s, peer, "wrong key") }
-                if (pt.size != 1 || pt[0] != ScreenWire.T_AUTH) return authFailed(s, peer, "first record not AUTH")
-                deadline.cancel(false)
+                    return authFailed(s, peer, "bad AUTH record: ${e.message}").let { null }
+                }
+                // Clean close before AUTH = no key guess (e.g. the laptop's losing parallel address attempts): not a failed auth.
+                    ?: return drop(s, "d", "$peer closed before AUTH").let { null }
+                val pt = try { conn.open.open(auth) } catch (e: GeneralSecurityException) { return authFailed(s, peer, "wrong key").let { null } }
+                if (pt.size != 1 || pt[0] != ScreenWire.T_AUTH) return authFailed(s, peer, "first record not AUTH").let { null }
                 if (timedOut.get()) throw SocketTimeoutException()
                 s.soTimeout = 0
+                return hello to conn
             } catch (e: IOException) {
-                deadline.cancel(false)
-                if (e is SocketTimeoutException || timedOut.get()) return authFailed(s, peer, "no AUTH within ${HANDSHAKE_MS / 1000} s")
-                return drop(s, "w", "handshake with $peer failed: ${e.javaClass.simpleName}: ${e.message}")
-            } finally {
-                deadline.cancel(false)
-            }
-            log.d("session $sid: $peer authenticated (${if (hello.kind == ScreenWire.KIND_CONTROL) "control" else "stream ${hello.index}"}) in ${SystemClock.elapsedRealtime() - c0} ms")
-            try {
-                if (hello.kind == ScreenWire.KIND_CONTROL) control(conn, peer) else stream(conn, hello.index)
-            } catch (e: Exception) { // IO, bad record (GeneralSecurityException), callback
-                if (!ended.get()) {
-                    log.e("session $sid: ${if (hello.kind == ScreenWire.KIND_CONTROL) "control" else "stream ${hello.index}"} failed", e)
-                    end("${if (hello.kind == ScreenWire.KIND_CONTROL) "control" else "stream ${hello.index}"} error: ${e.javaClass.simpleName}")
-                }
+                if (e is SocketTimeoutException || timedOut.get()) return authFailed(s, peer, "no AUTH within ${HANDSHAKE_MS / 1000} s").let { null }
+                return drop(s, "w", "handshake with $peer failed: ${e.javaClass.simpleName}: ${e.message}").let { null }
             }
         }
 
@@ -276,7 +290,6 @@ class ScreenHost {
                     return end("stream $index: scrcpy socket not reachable within ${STREAM_CONNECT_MS / 1000} s")
                 }
             closeables.add(local)
-            streams.incrementAndGet()
             c.send(ScreenWire.T_OK)
             log.d("session $sid: stream $index relaying (socket after ${SystemClock.elapsedRealtime() - c0} ms)")
             Thread({ down(c, local, index) }, "screen-down-$index").apply { isDaemon = true }.start()
@@ -320,7 +333,7 @@ class ScreenHost {
             closeables.forEach(::close)
             val code = server?.stop() ?: exitCode
             if (jar.exists() && !jar.delete()) log.w("session $sid: could not delete $jar")
-            val traffic = (0 until streams.get()).joinToString(", ") { "stream $it ↓${bytes.get(it * 2)} ↑${bytes.get(it * 2 + 1)} B" }.ifEmpty { "no streams" }
+            val traffic = streamIndexes.sorted().joinToString(", ") { "stream $it ↓${bytes.get(it * 2)} ↑${bytes.get(it * 2 + 1)} B" }.ifEmpty { "no streams" }
             log.i("session $sid ended: $reason after ${(SystemClock.elapsedRealtime() - t0) / 1000} s, server exit ${code ?: "-"}, $traffic")
             forget(this)
             try {
@@ -361,6 +374,7 @@ class ScreenHost {
         const val HANDSHAKE_MS = 5_000
         const val STREAM_CONNECT_MS = 10_000L
         const val MAX_FAILED_AUTHS = 5
+        const val MAX_HANDSHAKES = 16
         const val OUT_MAX = 1000
     }
 }
