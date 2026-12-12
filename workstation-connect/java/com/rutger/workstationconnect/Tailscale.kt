@@ -220,8 +220,7 @@ object TailscaleLogic {
 
     const val WARNING_TITLE = "Tailscale gepauzeerd: KDE Connect via Tailscale werkt niet"
     const val WARNING_TEXT = "Je laptop kan de telefoon niet via Tailscale bereiken (Bluetooth en hotspot werken nog). " +
-        "Meestal pauzeert Extreme batterijbesparing Tailscale: open Tailscale en hef de pauze op, " +
-        "of zet Tailscale bij de essentiële apps van Extreme batterijbesparing."
+        "Meestal pauzeert Extreme batterijbesparing Tailscale: open Tailscale en hef de pauze op."
 
     /** IPv4 in Tailscale's CGNAT range 100.64.0.0/10. */
     fun isTailscale(a: ByteArray): Boolean = a.size == 4 && (a[0].toInt() and 0xff) == 100 && (a[1].toInt() and 0xc0) == 64

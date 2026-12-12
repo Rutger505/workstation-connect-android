@@ -209,8 +209,8 @@ class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin:
         const val MODE_PERCENTAGE = 0
 
         /**
-         * Notification title + text. [tailscale] installed: EBS pauses it too unless it's an essential app, killing
-         * KDE Connect over Tailscale (suggesting essential is fine for Tailscale, unlike for our own app).
+         * Notification title + text. [tailscale] installed: EBS pauses it too, killing KDE Connect over Tailscale.
+         * Never suggest essential apps (Rutger's call).
          */
         fun texts(w: Warning, trigger: Int, tailscale: Boolean): Pair<String, String> {
             val title = when (w) {
@@ -225,8 +225,7 @@ class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin:
                 Warning.SAVER_ON -> "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
                     "Open de app en hef de pauze op, of sluit de oplader aan."
             }
-            val ts = if (tailscale) " Tailscale wordt ook gepauzeerd (KDE Connect via Tailscale valt weg), " +
-                "tenzij het bij de essentiële apps van Extreme batterijbesparing staat." else ""
+            val ts = if (tailscale) " Tailscale wordt ook gepauzeerd (KDE Connect via Tailscale valt weg)." else ""
             return title to text + ts
         }
 

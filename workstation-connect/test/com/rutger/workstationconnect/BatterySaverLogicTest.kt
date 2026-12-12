@@ -125,7 +125,8 @@ class BatterySaverLogicTest {
             val (title, with) = BatterySaverLogic.texts(w, 20, tailscale = true)
             val (title2, without) = BatterySaverLogic.texts(w, 20, tailscale = false)
             assertEquals(title, title2)
-            assertTrue(w.name, with.contains("Tailscale") && with.contains("essentiële apps"))
+            assertTrue(w.name, with.contains("Tailscale"))
+            assertFalse(w.name, with.contains("essentiële"))
             assertFalse(w.name, without.contains("Tailscale"))
             assertTrue(w.name, with.startsWith(without))
         }

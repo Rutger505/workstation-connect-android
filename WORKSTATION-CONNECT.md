@@ -58,11 +58,11 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 ## Extreme Battery Saver (BatterySaver.kt)
 
 - Pixel EBS turns on with Battery Saver: pauses non-essential apps (no notifications, ours hidden) and stops any hotspot,
-  even for essential apps. Essential apps: never suggest it (Rutger wants the app paused when the phone is nearly empty)
+  even for essential apps. Essential apps: never suggest them, also not for Tailscale (Rutger wants the app paused when the phone is nearly empty)
 - `LinkService` owns `BatterySaver`: notification 7703 (channel `highpriority`, not ongoing so NotificationsPlugin forwards it to the
   laptop), each step alerting once while discharging: <= trigger + 5 % heads-up, <= trigger + 1 % asks to charge, Battery Saver on.
   Cleared on charging/level above. New warnings only while the hotspot is wanted/on or a laptop is connected. Tap → opens the app
-  (paused: Android offers unpause there). Tailscale installed: text adds that it gets paused too unless essential (see "Tailscale")
+  (paused: Android offers unpause there). Tailscale installed: text adds that it gets paused too (see "Tailscale")
 - Trigger: `Settings.Global` `low_power_trigger_level` (@Readable, no Shizuku) when `automatic_power_save_mode` = 0 (percentage), else 20.
   Decisions in `BatterySaverLogic` (JVM tests)
 
@@ -75,7 +75,7 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   bytes 4-7 of every state frame, change → state frame + `ForceRefreshConnections`
 - Paused Tailscale app (`com.tailscale.ipn` suspended: Extreme Battery Saver, Digital Wellbeing): its VPN stays up with the old
   address but is dead → reported as 0.0.0.0 + state flag 32 (v7). Notification 7704 (`highpriority`, not ongoing → forwarded)
-  while paused and a laptop Tailscale IP is known: unpause, or put Tailscale in EBS essential apps (fine for Tailscale, unlike us)
+  while paused and a laptop Tailscale IP is known: unpause. Never suggest essential apps (also not for Tailscale)
 - Laptops': cmd 6 per client, stored by Bluetooth address in pref `wsconnect_tailscale_laptops` (upstream's default prefs file,
   never upstream's custom device list), 0.0.0.0 = removed, kept across restarts. LanLinkProvider merges them into its custom
   devices: identity sent there, and their packets pass `isAllowedAddress` (100.64/10 isn't private). Change → rebroadcast
