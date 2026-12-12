@@ -54,10 +54,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.ui.compose.KdeDropdownMenuItem
 import org.kde.kdeconnect.ui.compose.KdeOverflowMenu
@@ -74,6 +74,7 @@ fun RunCommandScreen(
     commandList: SnapshotStateList<CommandInfo>,
     onBackPressedDispatcher: OnBackPressedDispatcher,
     onCopyUrlToClipboard: (CommandInfo) -> Unit,
+    onAddToHomeScreen: ((CommandInfo) -> Unit)?,
     onUpdate: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
@@ -221,6 +222,12 @@ fun RunCommandScreen(
                                         menuExpanded = false
                                         onCopyUrlToClipboard(command)
                                     }
+                                    if (onAddToHomeScreen != null) {
+                                        KdeDropdownMenuItem(stringResource(R.string.add_to_home_screen)) {
+                                            menuExpanded = false
+                                            onAddToHomeScreen(command)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -238,7 +245,7 @@ fun RunCommandScreen(
                     if (!plugin.canAddCommand()) {
                         text += "\n" + stringResource(R.string.addcommand_explanation2)
                     }
-                    Text(text)
+                    Text(text, textAlign = TextAlign.Center)
                 }
             }
 

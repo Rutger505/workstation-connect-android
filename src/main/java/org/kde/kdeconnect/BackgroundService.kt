@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.lifecycle.LiveData
@@ -123,15 +124,23 @@ class BackgroundService : Service() {
 
             // All callbacks run on a dedicated thread that isn't the main thread
 
+            private val availableNetworks = mutableSetOf<Network>()
+
             override fun onAvailable(network: Network) {
                 Log.i("BackgroundService", "Valid network available")
-                isConnectedToNonCellularNetwork.postValue(true)
+                synchronized(availableNetworks) {
+                    availableNetworks.add(network)
+                    isConnectedToNonCellularNetwork.postValue(true)
+                }
                 onNetworkChange(network)
             }
 
             override fun onLost(network: Network) {
                 Log.i("BackgroundService", "Valid network lost")
-                isConnectedToNonCellularNetwork.postValue(false)
+                synchronized(availableNetworks) {
+                    availableNetworks.remove(network)
+                    isConnectedToNonCellularNetwork.postValue(availableNetworks.isNotEmpty())
+                }
                 onNetworkChange(null)
             }
         }.also {
@@ -151,7 +160,7 @@ class BackgroundService : Service() {
             updateForegroundNotification()
         }
         else {
-            stopForeground(true) // Pass STOP_FOREGROUND_REMOVE instead of true when we only support API 24+
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             Start(this)
         }
     }
@@ -172,6 +181,7 @@ class BackgroundService : Service() {
         // PendingIntent matching ignores extras, so add an action to avoid other notifications that also
         // open MainActivity replacing the device id extra below.
         intent.action = "org.kde.kdeconnect.FOREGROUND_NOTIFICATION"
+        intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
         if (connectedDeviceIds.size == 1) {
             // Force open screen of the only connected device
             intent.putExtra(MainActivity.EXTRA_DEVICE_ID, connectedDeviceIds[0])
