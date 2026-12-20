@@ -401,8 +401,21 @@ class HomeActivity : AppCompatActivity() {
             OutlinedButton({ startActivity(Intent(this@HomeActivity, ClipboardActivity::class.java)) }) { Text("Klembordgeschiedenis") }
         }
         l.others.forEach { (id, name) ->
-            TextButton({ WsConnect.setLaptop(this@HomeActivity, id); bump() }) { Text("Wissel naar $name") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ WsConnect.setLaptop(this@HomeActivity, id); bump() }, Modifier.weight(1f)) { Text("Wissel naar $name") }
+                TextButton({ confirmUnpair(id, name) }) { Text("Ontkoppelen") }
+            }
         }
+        TextButton({ confirmUnpair(l.id, l.name) }) { Text("Ontkoppelen") }
+    }
+
+    private fun confirmUnpair(id: String, name: String) {
+        AlertDialog.Builder(this)
+            .setTitle("$name ontkoppelen?")
+            .setMessage("De sleutels worden verwijderd. Daarna moet je opnieuw koppelen.")
+            .setPositiveButton("Ontkoppelen") { _, _ -> Pairing.unpair(id, "home button"); bump() }
+            .setNegativeButton("Annuleren") { _, _ -> log.d("unpair $name cancelled") }
+            .show()
     }
 
     @Composable
