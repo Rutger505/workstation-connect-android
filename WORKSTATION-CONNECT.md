@@ -112,6 +112,9 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 - No laptop visible: IP field. Adds the host to upstream's custom device list (pref `device_list_preference`, same
   as CustomDevicesActivity; LanLinkProvider watches it), refreshes discovery (again every 10 s), requests pairing
   once a reachable device has a LAN link to that address, gives up after 30 s
+- Ontkoppelen (laptop card, also per other paired device, with confirmation): `Pairing.unpair` → upstream
+  `Device.unpair` (sends `pair: false` if reachable so kdeconnectd drops it too, removes the trusted certificate,
+  forgets the device once unreachable). Laptop unreachable: its next packet gets a `pair: false` back (upstream `Device.onPacketReceived`)
 
 ## Upstream updates
 

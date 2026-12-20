@@ -128,6 +128,15 @@ object Pairing {
         d.acceptPairing()
     }
 
+    /** Unpair: upstream tells the peer if reachable, drops its certificate and forgets the device once unreachable. */
+    fun unpair(id: String, source: String) {
+        val d = KdeConnect.getInstance().getDevice(id) ?: return log.w("unpair ($source): device $id gone")
+        log.i("${d.name} ($id): unpairing ($source), reachable ${d.isReachable}")
+        requestedAt.remove(id)
+        failures.remove(id)
+        d.unpair()
+    }
+
     // ---- add by IP ----
 
     /**
