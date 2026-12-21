@@ -16,36 +16,42 @@ class BatterySaverLogicTest {
     private fun show(d: Decision) = d as Decision.Show
 
     @Test
-    fun warnsOnceAtTriggerPlusMargin() {
+    fun warnsOnceAtTriggerPlusOne() {
         val l = BatterySaverLogic()
-        assertEquals(Decision.None, l.update(input(26)))
-        assertEquals(Warning.LOW_BATTERY, show(l.update(input(25))).warning)
-        assertTrue(show(BatterySaverLogic().update(input(25))).alert)
-        assertEquals(Decision.None, l.update(input(24)))
+        assertEquals(Decision.None, l.update(input(25)))
         assertEquals(Decision.None, l.update(input(22)))
+        val d = show(l.update(input(21)))
+        assertEquals(Warning.ACT_NOW, d.warning)
+        assertEquals(21, d.level)
+        assertTrue(d.alert)
+        assertEquals(Decision.None, l.update(input(21)))
     }
 
     @Test
-    fun asksForActionAtTriggerPlusOne() {
+    fun levelDropUpdatesSilently() {
         val l = BatterySaverLogic()
-        l.update(input(25))
-        val d = show(l.update(input(21)))
-        assertEquals(Warning.ACT_NOW, d.warning)
-        assertTrue(d.alert)
+        l.update(input(21))
+        val d = show(l.update(input(20)))
+        assertEquals(20, d.level)
+        assertFalse(d.alert)
         assertEquals(Decision.None, l.update(input(20)))
+    }
+
+    @Test
+    fun saverOnThenOffWhileLow() {
+        val l = BatterySaverLogic()
+        l.update(input(21))
         assertEquals(Warning.SAVER_ON, show(l.update(input(20, powerSave = true))).warning)
         // Saver off while still low: back to ACT_NOW without alert
-        assertEquals(false, show(l.update(input(20))).alert)
-        assertEquals(Warning.ACT_NOW, l.shown)
-        // Climbing back between the two thresholds downgrades silently
-        assertEquals(false, show(l.update(input(23))).alert)
-        assertEquals(Warning.LOW_BATTERY, l.shown)
+        val d = show(l.update(input(20)))
+        assertEquals(Warning.ACT_NOW, d.warning)
+        assertFalse(d.alert)
     }
 
     @Test
     fun saverOnEscalatesWithAlert() {
         val l = BatterySaverLogic()
-        l.update(input(24))
+        l.update(input(21))
         val d = show(l.update(input(20, powerSave = true)))
         assertEquals(Warning.SAVER_ON, d.warning)
         assertTrue(d.alert)
@@ -60,39 +66,39 @@ class BatterySaverLogicTest {
     @Test
     fun saverOffWhileLowDowngradesWithoutAlert() {
         val l = BatterySaverLogic()
-        l.update(input(23, powerSave = true))
-        val d = show(l.update(input(23)))
-        assertEquals(Warning.LOW_BATTERY, d.warning)
+        l.update(input(21, powerSave = true))
+        val d = show(l.update(input(21)))
+        assertEquals(Warning.ACT_NOW, d.warning)
         assertEquals(false, d.alert)
     }
 
     @Test
     fun chargingClearsAndRearms() {
         val l = BatterySaverLogic()
-        l.update(input(24))
-        assertTrue(l.update(input(24, plugged = true)) is Decision.Clear)
+        l.update(input(21))
+        assertTrue(l.update(input(21, plugged = true)) is Decision.Clear)
         assertNull(l.shown)
-        assertEquals(Decision.None, l.update(input(24, plugged = true)))
-        assertTrue(show(l.update(input(24))).alert)
+        assertEquals(Decision.None, l.update(input(21, plugged = true)))
+        assertTrue(show(l.update(input(21))).alert)
     }
 
     @Test
     fun levelAboveThresholdClears() {
         val l = BatterySaverLogic()
-        l.update(input(25))
-        assertTrue(l.update(input(26)) is Decision.Clear)
+        l.update(input(21))
+        assertTrue(l.update(input(22)) is Decision.Clear)
     }
 
     @Test
     fun notInUseSkipsNewWarningButKeepsVisibleOne() {
         val l = BatterySaverLogic()
-        assertTrue(l.update(input(24, inUse = false)) is Decision.Skip)
+        assertTrue(l.update(input(21, inUse = false)) is Decision.Skip)
         assertNull(l.shown)
-        assertTrue(show(l.update(input(24))).alert) // laptop connects
-        assertEquals(Decision.None, l.update(input(24, inUse = false))) // link flaps: no clear, no re-alert
-        assertEquals(Decision.None, l.update(input(24)))
-        assertTrue(l.update(input(24, powerSave = true, inUse = false)) is Decision.Skip) // no escalation while unused
-        assertEquals(Warning.LOW_BATTERY, l.shown)
+        assertTrue(show(l.update(input(21))).alert) // laptop connects
+        assertEquals(Decision.None, l.update(input(21, inUse = false))) // link flaps: no clear, no re-alert
+        assertEquals(Decision.None, l.update(input(21)))
+        assertTrue(l.update(input(21, powerSave = true, inUse = false)) is Decision.Skip) // no escalation while unused
+        assertEquals(Warning.ACT_NOW, l.shown)
     }
 
     @Test
@@ -104,9 +110,9 @@ class BatterySaverLogicTest {
     @Test
     fun resetForgetsShown() {
         val l = BatterySaverLogic()
-        l.update(input(24))
+        l.update(input(21))
         l.reset()
-        assertTrue(show(l.update(input(24))).alert)
+        assertTrue(show(l.update(input(21))).alert)
     }
 
     @Test
@@ -120,16 +126,25 @@ class BatterySaverLogicTest {
     }
 
     @Test
+    fun actNowTexts() {
+        assertEquals(
+            "Batterij 21%: laptop-internet valt zo weg" to
+                "Bij 20% pauzeert Extreme batterijbesparing Workstation Connect. Laad op.",
+            BatterySaverLogic.texts(Warning.ACT_NOW, 21, 20, tailscale = false))
+        assertEquals(
+            "Bij 20% pauzeert Extreme batterijbesparing Workstation Connect en Tailscale. Laad op.",
+            BatterySaverLogic.texts(Warning.ACT_NOW, 21, 20, tailscale = true).second)
+    }
+
+    @Test
     fun textsMentionTailscaleOnlyWhenInstalled() {
         for (w in Warning.entries) {
-            val (title, with) = BatterySaverLogic.texts(w, 20, tailscale = true)
-            val (title2, without) = BatterySaverLogic.texts(w, 20, tailscale = false)
+            val (title, with) = BatterySaverLogic.texts(w, 21, 20, tailscale = true)
+            val (title2, without) = BatterySaverLogic.texts(w, 21, 20, tailscale = false)
             assertEquals(title, title2)
             assertTrue(w.name, with.contains("Tailscale"))
             assertFalse(w.name, with.contains("essentiële"))
             assertFalse(w.name, without.contains("Tailscale"))
-            assertTrue(w.name, with.startsWith(without))
         }
-        assertTrue(BatterySaverLogic.texts(Warning.LOW_BATTERY, 15, false).first.contains("15%"))
     }
 }
