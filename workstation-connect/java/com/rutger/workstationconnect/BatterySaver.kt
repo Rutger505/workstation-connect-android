@@ -103,7 +103,7 @@ class BatterySaver(private val c: Context, private val inUse: () -> Boolean) {
         val tailscale = Tailscale.maybeInstalled(c)
         log.i("battery saver warning ${if (d.alert) "shown" else "updated"}: ${d.warning} (${d.why}" +
             "${if (tailscale) ", mentions tailscale" else ", tailscale not installed"})")
-        val (title, text) = BatterySaverLogic.texts(d.warning, trigger, tailscale)
+        val (title, text) = BatterySaverLogic.texts(d.warning, d.level, trigger, tailscale)
         // Tap opens the app: once paused, opening it is where Android offers to unpause
         val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
         if (launch == null) log.w("battery saver warning: no launch intent, notification has no tap action")
@@ -158,16 +158,16 @@ class BatterySaver(private val c: Context, private val inUse: () -> Boolean) {
 }
 
 /** Pure decision logic for [BatterySaver] (JVM-tested). */
-class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin: Int = ACT_MARGIN) {
-    /** Ordered by severity. LOW_BATTERY = heads-up, ACT_NOW = asks to charge, SAVER_ON = pause imminent. */
-    enum class Warning { LOW_BATTERY, ACT_NOW, SAVER_ON }
+class BatterySaverLogic(private val margin: Int = MARGIN) {
+    /** Ordered by severity. ACT_NOW = asks to charge, SAVER_ON = pause imminent. */
+    enum class Warning { ACT_NOW, SAVER_ON }
 
     /** [level] percent or -1 unknown; [inUse] = hotspot wanted/on or a laptop connected over the link. */
     data class Input(val level: Int, val plugged: Boolean, val powerSave: Boolean, val trigger: Int, val inUse: Boolean)
 
     sealed interface Decision {
         /** Post/update the notification; [alert] = new or more severe (sound/heads-up again). */
-        data class Show(val warning: Warning, val alert: Boolean, val why: String) : Decision
+        data class Show(val warning: Warning, val level: Int, val alert: Boolean, val why: String) : Decision
         data class Clear(val why: String) : Decision
         /** Would warn, but nothing uses the hotspot or link. */
         data class Skip(val why: String) : Decision
@@ -175,34 +175,37 @@ class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin:
     }
 
     var shown: Warning? = null; private set
+    private var shownLevel = -1
 
     fun reset() { shown = null }
 
     fun update(i: Input): Decision {
-        val threshold = i.trigger + margin
         val (target, why) = when {
             i.plugged -> null to "charging" // Battery Saver turns off while charging
             i.powerSave -> Warning.SAVER_ON to "battery saver on"
             i.level < 0 -> return Decision.None
-            i.level <= i.trigger + actMargin -> Warning.ACT_NOW to "battery ${i.level}% <= trigger ${i.trigger}% + $actMargin"
-            i.level <= threshold -> Warning.LOW_BATTERY to "battery ${i.level}% <= trigger ${i.trigger}% + $margin"
+            i.level <= i.trigger + margin -> Warning.ACT_NOW to "battery ${i.level}% <= trigger ${i.trigger}% + $margin"
             else -> null to "battery ${i.level}% above trigger ${i.trigger}% + $margin"
         }
         val current = shown
-        if (target == current) return Decision.None
+        if (target == current) {
+            // ACT_NOW's title shows the level; Battery Saver may never kick in (schedule off), so keep it current
+            if (target != Warning.ACT_NOW || i.level == shownLevel) return Decision.None
+            shownLevel = i.level
+            return Decision.Show(target, i.level, alert = false, why)
+        }
         if (target == null) { shown = null; return Decision.Clear(why) }
         val escalation = current == null || target > current
         // Not in use: no new warning; a visible one stays (link flapping must not re-alert) and may still downgrade
         if (escalation && !i.inUse) return Decision.Skip("$why, hotspot and link not in use")
         shown = target
-        return Decision.Show(target, escalation, why)
+        shownLevel = i.level
+        return Decision.Show(target, i.level, escalation, why)
     }
 
     companion object {
-        /** Warn this many percent above Battery Saver's trigger level. */
-        const val MARGIN = 5
-        /** Second warning (asks to act) this many percent above the trigger level. */
-        const val ACT_MARGIN = 1
+        /** Warn (asks to charge) this many percent above Battery Saver's trigger level. */
+        const val MARGIN = 1
         /** Pixel's usual schedule level; used when the percentage schedule is off/unreadable (Rutger saw 20%). */
         const val FALLBACK_TRIGGER = 20
         /** Settings.Global.AUTOMATIC_POWER_SAVE_MODE value for "based on percentage". */
@@ -212,21 +215,13 @@ class BatterySaverLogic(private val margin: Int = MARGIN, private val actMargin:
          * Notification title + text. [tailscale] installed: EBS pauses it too, killing KDE Connect over Tailscale.
          * Never suggest essential apps (Rutger's call).
          */
-        fun texts(w: Warning, trigger: Int, tailscale: Boolean): Pair<String, String> {
-            val title = when (w) {
-                Warning.LOW_BATTERY -> "Batterij bijna op ${trigger}%: laptop-internet valt straks weg"
-                Warning.ACT_NOW -> "Laad je telefoon op: laptop-internet valt zo weg"
-                Warning.SAVER_ON -> "Batterijbesparing staat aan: laptop-internet kan wegvallen"
-            }
-            val text = when (w) {
-                Warning.LOW_BATTERY -> "Rond ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot."
-                Warning.ACT_NOW -> "Bij ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect en stopt de hotspot. " +
-                    "Sluit de oplader aan, of open de app daarna en hef de pauze op."
-                Warning.SAVER_ON -> "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
-                    "Open de app en hef de pauze op, of sluit de oplader aan."
-            }
-            val ts = if (tailscale) " Tailscale wordt ook gepauzeerd (KDE Connect via Tailscale valt weg)." else ""
-            return title to text + ts
+        fun texts(w: Warning, level: Int, trigger: Int, tailscale: Boolean): Pair<String, String> = when (w) {
+            Warning.ACT_NOW -> "Batterij ${level}%: laptop-internet valt zo weg" to
+                "Bij ${trigger}% pauzeert Extreme batterijbesparing Workstation Connect${if (tailscale) " en Tailscale" else ""}. Laad op."
+            Warning.SAVER_ON -> "Batterijbesparing staat aan: laptop-internet kan wegvallen" to
+                "Extreme batterijbesparing pauzeert Workstation Connect en stopt de hotspot. " +
+                "Open de app en hef de pauze op, of sluit de oplader aan." +
+                if (tailscale) " Tailscale wordt ook gepauzeerd (KDE Connect via Tailscale valt weg)." else ""
         }
 
         fun trigger(setting: Int?, mode: Int?): Int =

@@ -60,9 +60,9 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 - Pixel EBS turns on with Battery Saver: pauses non-essential apps (no notifications, ours hidden) and stops any hotspot,
   even for essential apps. Essential apps: never suggest them, also not for Tailscale (Rutger wants the app paused when the phone is nearly empty)
 - `LinkService` owns `BatterySaver`: notification 7703 (channel `highpriority`, not ongoing so NotificationsPlugin forwards it to the
-  laptop), each step alerting once while discharging: <= trigger + 5 % heads-up, <= trigger + 1 % asks to charge, Battery Saver on.
-  Cleared on charging/level above. New warnings only while the hotspot is wanted/on or a laptop is connected. Tap → opens the app
-  (paused: Android offers unpause there). Tailscale installed: text adds that it gets paused too (see "Tailscale")
+  laptop), each step alerting once while discharging: <= trigger + 1 % asks to charge (title shows the level, updated silently as it
+  drops), Battery Saver on. Cleared on charging/level above. New warnings only while the hotspot is wanted/on or a laptop is connected.
+  Tap → opens the app (paused: Android offers unpause there). Tailscale installed: text adds that it gets paused too (see "Tailscale")
 - Trigger: `Settings.Global` `low_power_trigger_level` (@Readable, no Shizuku) when `automatic_power_save_mode` = 0 (percentage), else 20.
   Decisions in `BatterySaverLogic` (JVM tests)
 
