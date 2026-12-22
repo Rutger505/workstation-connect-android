@@ -199,7 +199,7 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2
 
 - `workstation-connect/java/.../logs/`: `LogUpload` (Android), `LogUploadLogic` + `SigV4` (pure, JVM tests in `workstation-connect/test/`,
   `./gradlew testDebugUnitTest --tests 'com.rutger.workstationconnect.*'`). Mirrors the laptop's `logs.rs`/`sigv4.rs`.
-- PUT `https://cdn.rutgerpronk.com/wsconnect-logs/phone/<Build.MODEL>/<YYYY-MM-DD>/<HHMMSS>-<reason>.log` (UTC,
+- PUT `https://cdn.rutgerpronk.com/workstation-connect-logs/phone/<Build.MODEL>/<YYYY-MM-DD>/<HHMMSS>-<reason>.log` (UTC,
   path-style, SigV4 header auth, signed payload, us-east-1, SeaweedFS). Body: header (device, app version, sdk,
   reasons, time) + AppLog lines after the marker (prefs `workstation-connect-logs`: last line of the last successful upload;
   gone after rotation/clear → whole file), newest ~1 MB.

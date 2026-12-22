@@ -46,7 +46,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - Phone → laptop: any state change (Tether listener, battery, signal, Tailscale) → `pushState()` → 8-byte state frame to every client when it differs; also on accept and as ping reply.
 - Hotspot: `Tether.on` → worker → `ITetherControl.startHotspot` (helper, shell uid) → `TETHER_STATE_CHANGED` broadcast → `Tether.hotspotOn` → listeners → state frame.
 - Helper logs: helper buffers lines → app calls `takeLog` after every call / on `onLog` callbacks → AppLog tag `helper`.
-- Logs: `AppLog` → memory + `files/workstation-connect.log` + logcat `wsc.<tag>` → `LogUpload.trigger(reason)` → SigV4 PUT to bucket `wsconnect-logs/phone/…`.
+- Logs: `AppLog` → memory + `files/workstation-connect.log` + logcat `wsc.<tag>` → `LogUpload.trigger(reason)` → SigV4 PUT to bucket `workstation-connect-logs/phone/…`.
 - Clipboard: KDE Connect's `ClipboardListener`/`ClipboardPlugin` hooks call into `Clipboard`/`ClipWatch`/`ClipFile`/`ClipSend`; the KDE Connect protocol itself stays upstream's.
 
 ## Recipes
@@ -78,7 +78,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 
 - JVM tests only for pure `*Logic`/`ScreenWire`/`SigV4`; Android glue is checked on a device. Upstream's `src/test` stubs `android.util.Log` and `SystemClock`.
 - Emulator: `emu workstation-connect up|build|install|launch|…|down` (buildq skill; AVD `Shared_API35` shared with another app: never wipe/recreate). Runs as `adb root`: `am start` of non-exported screens, fake tethering via `am broadcast -a android.net.conn.TETHER_STATE_CHANGED --esal tetherArray wlan1` (`rndis0` = idle). Update test: WORKSTATION-CONNECT.md "Updates".
-- No Bluetooth link, Shizuku or real hotspot on the emulator: hardware flows (laptop link, hotspot, trackpad) are Rutger's. Check uploaded logs (`mcli ls/cat rcdn/wsconnect-logs/phone/…`) before asking him.
+- No Bluetooth link, Shizuku or real hotspot on the emulator: hardware flows (laptop link, hotspot, trackpad) are Rutger's. Check uploaded logs (`mcli ls/cat rcdn/workstation-connect-logs/phone/…`) before asking him.
 - adb can't do multi-finger: 3-finger test by writing the pref, swipe via `SwipeNavTest`.
 
 ## Pitfalls
