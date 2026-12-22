@@ -26,5 +26,8 @@ interface ITetherControl {
     // "OK port=<n>" / "FAIL …". Replaces a running session. key never logged.
     String screenOpen(int session, in byte[] key, IScreenCallback callback) = 10;
     String screenClose(String reason) = 11;
+    // Disconnects the Bluetooth device "AA:BB:CC:DD:EE:FF" from the phone (laptop wants to connect it).
+    // "OK released" / "OK not-connected" / "FAIL <reason>". Blocks up to ~4 s.
+    String btRelease(String mac) = 12;
     void destroy() = 16777114; // Shizuku's reserved destroy transaction
 }
