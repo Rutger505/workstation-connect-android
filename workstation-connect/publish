@@ -20,8 +20,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APK="${1:-$ROOT/build/outputs/apk/debug/kdeconnect-android-debug.apk}"
-DEST="${WSCONNECT_CDN_DEST:-rcdn/artifacts/workstation-connect}"
-URL="${WSCONNECT_CDN_URL:-https://cdn.rutgerpronk.com/artifacts/workstation-connect}"
+DEST="${WORKSTATION_CONNECT_CDN_DEST:-rcdn/artifacts/workstation-connect}"
+URL="${WORKSTATION_CONNECT_CDN_URL:-https://cdn.rutgerpronk.com/artifacts/workstation-connect}"
 ANDROID_HOME="${ANDROID_HOME:-$HOME/.local/share/android-sdk}"
 AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
 NAME=workstation-connect
@@ -40,7 +40,7 @@ code="$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<<"$badging")"
 name="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$badging")"
 [ -n "$code" ] && [ -n "$name" ] || die "could not read version from: $badging"
 case "$name" in *-dirty*) die "$name is a dirty build: commit first";; esac
-case "$name" in *-local*) die "$name has a WSCONNECT_UPDATE_URL override: rebuild without it";; esac
+case "$name" in *-local*) die "$name has a WORKSTATION_CONNECT_UPDATE_URL override: rebuild without it";; esac
 
 status="$(curl -sS -o "$TMP/live.json" -w '%{http_code}' -H 'Cache-Control: no-cache' "$URL/update.json")" || die "can't reach $URL"
 published=""

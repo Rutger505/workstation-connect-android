@@ -23,6 +23,6 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
     }
 
     companion object {
-        const val NAME = "wsconnect-update-check"
+        const val NAME = "workstation-connect-update-check"
     }
 }

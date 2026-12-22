@@ -69,7 +69,7 @@ import com.rutger.workstationconnect.AppLog
 import com.rutger.workstationconnect.LogFormat
 import com.rutger.workstationconnect.LinkService
 import com.rutger.workstationconnect.Tether
-import com.rutger.workstationconnect.WsConnect
+import com.rutger.workstationconnect.WorkstationConnect
 import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.scrcpy.ScrcpySpike
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
@@ -142,7 +142,7 @@ class LogActivity : AppCompatActivity() {
     private fun snapshot(): Status {
         fun item(label: String, on: Boolean, ifOff: Level = Level.OFF) = Item(label, if (on) Level.OK else ifOff)
         val service = LinkService.running
-        val autostart = WsConnect.linkEnabled(applicationContext)
+        val autostart = WorkstationConnect.linkEnabled(applicationContext)
         return Status(listOf(
             "Shizuku" to listOf(
                 item("draait", Tether.shizukuRunning, Level.WARN),

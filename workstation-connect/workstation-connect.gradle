@@ -21,7 +21,7 @@ def versionCount = providers.exec {
 }
 def wsVersion = versionCount.standardOutput.asText.get().trim()
 if (versionCount.result.get().exitValue != 0 || !(wsVersion ==~ /[1-9][0-9]*/)) {
-    throw new GradleException("wsconnect: can't compute the version (git rev-list --count --first-parent " +
+    throw new GradleException("workstation-connect: can't compute the version (git rev-list --count --first-parent " +
         "${wsVersionBase}..HEAD: '${wsVersion}' ${versionCount.standardError.asText.get().trim()}). " +
         "Needs full git history containing ${wsVersionBase} (no shallow clone).")
 }
@@ -33,13 +33,13 @@ def dirty = providers.exec {
     ignoreExitValue = true
 }.standardOutput.asText.map { !it.trim().isEmpty() }
 def defaultUpdateUrl = 'https://cdn.rutgerpronk.com/artifacts/workstation-connect/'
-def updateUrl = providers.environmentVariable('WSCONNECT_UPDATE_URL').orElse('')
+def updateUrl = providers.environmentVariable('WORKSTATION_CONNECT_UPDATE_URL').orElse('')
 
 // Write-only S3 key for the log upload (LogUpload.kt). Never in git (public repo): read at build time from
-// ~/.config/wsconnect-logs/env (WSCONNECT_LOGS_ENV overrides the path), KEY=value lines. Missing → upload off.
+// ~/.config/workstation-connect-logs/env (WORKSTATION_CONNECT_LOGS_ENV overrides the path), KEY=value lines. Missing → upload off.
 // Never print the values.
-def logsEnvFile = file(providers.environmentVariable('WSCONNECT_LOGS_ENV')
-    .orElse("${System.getProperty('user.home')}/.config/wsconnect-logs/env").get())
+def logsEnvFile = file(providers.environmentVariable('WORKSTATION_CONNECT_LOGS_ENV')
+    .orElse("${System.getProperty('user.home')}/.config/workstation-connect-logs/env").get())
 def logsEnv = [:]
 if (logsEnvFile.isFile()) {
     logsEnvFile.eachLine { raw ->
@@ -51,7 +51,7 @@ if (logsEnvFile.isFile()) {
     }
 }
 def logsKey = { String name -> (logsEnv[name] ?: '').replace('\\', '\\\\').replace('"', '\\"') }
-logger.lifecycle("wsconnect: log upload key ${logsKey('WSCONNECT_LOGS_ACCESS_KEY') && logsKey('WSCONNECT_LOGS_SECRET_KEY') ? 'found' : 'MISSING (upload off)'} (${logsEnvFile})")
+logger.lifecycle("workstation-connect: log upload key ${logsKey('WORKSTATION_CONNECT_LOGS_ACCESS_KEY') && logsKey('WORKSTATION_CONNECT_LOGS_SECRET_KEY') ? 'found' : 'MISSING (upload off)'} (${logsEnvFile})")
 
 android {
     defaultConfig {
@@ -60,8 +60,8 @@ android {
         versionCode = wsVersionCodeOffset + wsVersion
         versionName = "v${wsVersion}" + (dirty.get() ? '-dirty' : '') + (updateUrl.get() ? '-local' : '')
         buildConfigField 'String', 'UPDATE_URL', "\"${updateUrl.get() ?: defaultUpdateUrl}\""
-        buildConfigField 'String', 'LOGS_ACCESS_KEY', "\"${logsKey('WSCONNECT_LOGS_ACCESS_KEY')}\""
-        buildConfigField 'String', 'LOGS_SECRET_KEY', "\"${logsKey('WSCONNECT_LOGS_SECRET_KEY')}\""
+        buildConfigField 'String', 'LOGS_ACCESS_KEY', "\"${logsKey('WORKSTATION_CONNECT_LOGS_ACCESS_KEY')}\""
+        buildConfigField 'String', 'LOGS_SECRET_KEY', "\"${logsKey('WORKSTATION_CONNECT_LOGS_SECRET_KEY')}\""
     }
     buildFeatures {
         aidl = true
@@ -146,14 +146,14 @@ abstract class WsRebrandManifest extends DefaultTask {
 androidComponents {
     onVariants(selector().all()) { variant ->
         def cap = variant.name.capitalize()
-        def res = tasks.register("wsconnectRebrandRes${cap}", WsRebrandRes) {
+        def res = tasks.register("workstationConnectRebrandRes${cap}", WsRebrandRes) {
             resDirs.from(file('src/main/res'), file("src/${variant.buildType}/res"))
         }
         variant.sources.res.addGeneratedSourceDirectory(res, { it.outputDir })
         // apply-from scripts can't see AGP classes: load SingleArtifact.MERGED_MANIFEST reflectively
         def mergedManifest = variant.class.classLoader
             .loadClass('com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST').getField('INSTANCE').get(null)
-        def man = tasks.register("wsconnectRebrandManifest${cap}", WsRebrandManifest) {
+        def man = tasks.register("workstationConnectRebrandManifest${cap}", WsRebrandManifest) {
             droppedServices.set(wsDroppedServices)
         }
         variant.artifacts.use(man)

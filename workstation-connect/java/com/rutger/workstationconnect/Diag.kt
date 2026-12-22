@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
  *   own listener on NotificationReceiver) — package + lengths only, never text.
  */
 object Diag {
-    private const val CALLBACK = "wsconnect-diag"
+    private const val CALLBACK = "workstation-connect-diag"
     private val log = AppLog.tag("kde")
     private val notifLog = AppLog.tag("notif")
     private lateinit var app: Context
@@ -117,7 +117,7 @@ object Diag {
             runCatching { app.packageManager.isPackageSuspended(pkg) }.onFailure { notifLog.d("isPackageSuspended($pkg): $it") }.getOrDefault(false) -> "app suspended"
             else -> null
         }
-        val laptop = WsConnect.laptop(app)
+        val laptop = WorkstationConnect.laptop(app)
         val line = if (skip != null) "not sent: $skip" else {
             val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.length ?: 0
             val text = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.length ?: 0

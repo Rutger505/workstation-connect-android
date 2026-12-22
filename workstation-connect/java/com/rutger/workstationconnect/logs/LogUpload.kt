@@ -26,20 +26,20 @@ object LogUpload {
     private const val REGION = "us-east-1"
     private const val DEBOUNCE_MS = 5_000L
     private const val TIMEOUT_MS = 30_000
-    private const val PREFS = "wsconnect-logs"
+    private const val PREFS = "workstation-connect-logs"
     private const val KEY_MARKER = "marker"
     private const val KEY_CRASHED = "crashed"
 
     private val creds = SigV4.Credentials(BuildConfig.LOGS_ACCESS_KEY, BuildConfig.LOGS_SECRET_KEY)
     val enabled = creds.access.isNotEmpty() && creds.secret.isNotEmpty()
 
-    private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "wsconnect-logupload").apply { isDaemon = true } }
+    private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "workstation-connect-logupload").apply { isDaemon = true } }
     private val pending = mutableListOf<Reason>() // guarded by itself
     private var scheduled: ScheduledFuture<*>? = null // guarded by pending
     private lateinit var app: Context
     private val log = AppLog.tag(LogUploadLogic.TAG)
 
-    /** Main process, once (WsConnect.init, after AppLog.init). */
+    /** Main process, once (WorkstationConnect.init, after AppLog.init). */
     fun init(context: Context) {
         app = context.applicationContext
         installCrashHandler()

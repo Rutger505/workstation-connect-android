@@ -16,6 +16,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.rutger.workstationconnect.AppLog
+import com.rutger.workstationconnect.PrefsMigration
 import com.rutger.workstationconnect.Tether
 import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
@@ -70,7 +71,7 @@ object Updater {
     /** A silent install of a version that failed is retried by the periodic check after this. */
     private const val RETRY_FAILED_MS = 60 * 60_000L
     private const val NOTIFICATION_ID = 7705 // 7702 Shizuku, 7703 BatterySaver, 7704 Tailscale, status notification 1
-    private const val PREFS = "wsconnect-update"
+    private const val PREFS = "workstation-connect-update"
 
     private val baseUrl = BuildConfig.UPDATE_URL.trimEnd('/')
     private val worker = Executors.newSingleThreadExecutor()
@@ -96,7 +97,9 @@ object Updater {
         app = context
         logVersionChange()
         log.d("init: periodic worker every $WORKER_INTERVAL_MIN min, checking now")
-        WorkManager.getInstance(app).enqueueUniquePeriodicWork(
+        val workManager = WorkManager.getInstance(app)
+        PrefsMigration.cancelOldWork(workManager)
+        workManager.enqueueUniquePeriodicWork(
             UpdateWorker.NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<UpdateWorker>(WORKER_INTERVAL_MIN, TimeUnit.MINUTES)
@@ -226,7 +229,7 @@ object Updater {
             }
             val id = installer.createSession(params)
             installer.openSession(id).use { session ->
-                session.openWrite("wsconnect.apk", 0, file.length()).use { out ->
+                session.openWrite("workstation-connect.apk", 0, file.length()).use { out ->
                     file.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
@@ -317,7 +320,7 @@ object Updater {
     }
 
     private fun dir() = File(app.cacheDir, "updates")
-    private fun apkFile(r: Release) = File(dir(), "wsconnect-${r.versionCode}-${r.sha256.take(12)}.apk")
+    private fun apkFile(r: Release) = File(dir(), "workstation-connect-${r.versionCode}-${r.sha256.take(12)}.apk")
     private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun pending() = prefs().getString("pending", null)?.let {
         runCatching { Release.parse(it) }.onFailure { e -> log.w("pending release unreadable", e) }.getOrNull()

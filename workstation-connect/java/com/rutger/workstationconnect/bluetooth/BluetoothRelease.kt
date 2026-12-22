@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
  */
 object BluetoothRelease {
     private val log = AppLog.tag("btrelease")
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-btrelease") } // helper call blocks up to ~4 s
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-btrelease") } // helper call blocks up to ~4 s
 
     /** Any thread. [send] writes a frame to the laptop that asked (its own writer thread). */
     fun request(laptop: String, req: Byte, mac: ByteArray, send: (ByteArray) -> Unit) = worker.execute {

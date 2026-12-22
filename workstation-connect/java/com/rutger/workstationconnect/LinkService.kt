@@ -160,7 +160,6 @@ class LinkService : Service() {
         KdeConnect.getInstance().addDeviceListChangedCallback(DEVICES_CALLBACK) {
             if (BackgroundService.instance == null) StatusNotification.refresh(this)
         }
-        deleteSharedPreferences(OLD_PREFS) // BLE era: laptop_addresses
         bt = getSystemService(BluetoothManager::class.java)
         registerReceiver(receiver, IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
@@ -234,7 +233,7 @@ class LinkService : Service() {
         listening = true
         val gen = generation
         log.i("rfcomm server listening (generation $gen)")
-        Thread({ acceptLoop(s, gen) }, "wsconnect-accept").start()
+        Thread({ acceptLoop(s, gen) }, "workstation-connect-accept").start()
     }
 
     private fun acceptLoop(s: BluetoothServerSocket, gen: Int) {
@@ -371,9 +370,9 @@ class LinkService : Service() {
         @Volatile var reason = "closed"
         var received = 0 // main thread
         var pinged = false // main thread
-        private val writer: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-write") }
+        private val writer: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-write") }
 
-        fun startReader() = Thread({ readLoop() }, "wsconnect-read").start()
+        fun startReader() = Thread({ readLoop() }, "workstation-connect-read").start()
 
         private fun readLoop() {
             try {
@@ -501,8 +500,7 @@ class LinkService : Service() {
         const val TAILSCALE_RECHECK_MS = 15_000L
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         private const val SDP_NAME = "Workstation Connect"
-        private const val OLD_PREFS = "wsconnect_link"
-        private const val DEVICES_CALLBACK = "wsconnect-status"
+        private const val DEVICES_CALLBACK = "workstation-connect-status"
 
         @Volatile var running = false; private set
         /** RFCOMM server socket open and accepting. */

@@ -27,7 +27,7 @@ import kotlin.system.exitProcess
 object Clipboard {
     data class Item(val text: String, val fromLaptop: Boolean, val at: Long)
 
-    private const val PREFS = "wsconnect_clipboard"
+    private const val PREFS = "workstation_connect_clipboard"
     private const val MAX = 50
     private val log = AppLog.tag("clipboard")
     private lateinit var app: Context
@@ -49,7 +49,7 @@ object Clipboard {
 
     /** What upstream's ClipboardPlugin observer does with a phone copy, mirrored. Lengths only, never content. */
     private fun logPhoneCopy(content: String, type: ClipboardListener.ClipboardContentType) = runCatching<Unit> {
-        val laptop = WsConnect.laptop(app)
+        val laptop = WorkstationConnect.laptop(app)
         val plugin = laptop?.getPlugin(ClipboardPlugin::class.java)
         val skip = plugin?.preferences?.getBoolean(app.getString(R.string.clipboard_preference_key_skip_sensitive), false) == true
         val what = when {

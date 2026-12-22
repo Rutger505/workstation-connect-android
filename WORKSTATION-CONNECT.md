@@ -14,7 +14,7 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
     `workstation-connect.kdelog` (same classloader as AGP)
   - `settings.gradle.kts`: `pluginManagement` includes `workstation-connect/build-logic`
   - `src/main/AndroidManifest.xml`: launcher moved to `HomeActivity`, one block of our components
-  - `src/main/java/org/kde/kdeconnect/KdeConnect.kt`: helper-process guard + `WsConnect.init`
+  - `src/main/java/org/kde/kdeconnect/KdeConnect.kt`: helper-process guard + `WorkstationConnect.init`
   - `src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardListener.kt`: `setText` → `Clipboard.fromLaptop` (history);
     constructor's logcat thread → `ClipWatch.start` (see "Clipboard auto sync"); `setClip` for `ClipFile` (no URI echo);
     `onClipboardChanged` → `ClipSend.fromPhone` (image clips, see "Image/file clipboard")
@@ -22,7 +22,7 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
     `supportedPacketTypes` + `outgoingPacketTypes` + `onPacketReceived` → `ClipFile.fromLaptop`;
     `sendConnectPacket` skips `ClipSend.isFileClipText` (see "Image/file clipboard")
   - `src/main/java/org/kde/kdeconnect/ui/MainActivity.kt`: `onCreate` → `HomeRedirect.toHome` (notifications/shortcuts land in our UI)
-  - `src/main/java/org/kde/kdeconnect/ui/SettingsFragment.kt`: Bluetooth switch removed (always on, forced in `WsConnect.init`)
+  - `src/main/java/org/kde/kdeconnect/ui/SettingsFragment.kt`: Bluetooth switch removed (always on, forced in `WorkstationConnect.init`)
   - `src/main/java/org/kde/kdeconnect/BackgroundService.kt`: `createForegroundNotification` public, returns via `StatusNotification.decorate`
     (one ongoing notification, ID 1, shared with `LinkService`: title KDE Connect status, text laptop link, upstream's actions)
   - `src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt`: `updateCustomDevicesList` adds `Tailscale.laptopAddresses`,
@@ -31,7 +31,7 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   dropping the laptop's LAN link on `CMD_NET_CHANGED`) and `LanLink.socket` (remote address, add-by-IP). Check the fields still exist after an upstream merge
 - No hook, upstream class reused as-is: `KeyListenerView` (trackpad keyboard: IME → mousepad key packets). `TrackpadActivity.dispatchKeyEvent`
   routes volume keys around it (its `onKeyUp` eats every key but BACK); recheck after an upstream merge
-- No hook, upstream pref forced: `mpris_keepwatching_key` (MPRIS "continue playing" notification) off in `WsConnect.init`.
+- No hook, upstream pref forced: `mpris_keepwatching_key` (MPRIS "continue playing" notification) off in `WorkstationConnect.init`.
   After an upstream merge check the key still exists and MprisPlugin still reads it from the default SharedPreferences
 - Bytecode, no source hook: `build-logic` `WsKdeLogFactory` (AGP ASM instrumentation) rewrites `android.util.Log.{v,d,i,w,e,wtf,println}`
   calls in `org.kde.kdeconnect.*` to `KdeLog` (same signatures); see "Log upload"
@@ -76,7 +76,7 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 - Paused Tailscale app (`com.tailscale.ipn` suspended: Extreme Battery Saver, Digital Wellbeing): its VPN stays up with the old
   address but is dead → reported as 0.0.0.0 + state flag 32 (v7). Notification 7704 (`highpriority`, not ongoing → forwarded)
   while paused and a laptop Tailscale IP is known: unpause. Never suggest essential apps (also not for Tailscale)
-- Laptops': cmd 6 per client, stored by Bluetooth address in pref `wsconnect_tailscale_laptops` (upstream's default prefs file,
+- Laptops': cmd 6 per client, stored by Bluetooth address in pref `workstation_connect_tailscale_laptops` (upstream's default prefs file,
   never upstream's custom device list), 0.0.0.0 = removed, kept across restarts. LanLinkProvider merges them into its custom
   devices: identity sent there, and their packets pass `isAllowedAddress` (100.64/10 isn't private). Change → rebroadcast
 - Upstream's `broadcastUdpIdentityPacket(network)` binds to the network that came up: a Wi-Fi bind may not reach 100.x;
@@ -145,14 +145,14 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   any network incl. mobile data); downloads, verifies sha256 and installs right away via a PackageInstaller
   session: no waiting for tethering, the app being on screen or install constraints (Rutger's wish). Base URL:
   `BuildConfig.UPDATE_URL` = `https://cdn.rutgerpronk.com/artifacts/workstation-connect/`,
-  `WSCONNECT_UPDATE_URL=<url>` at build time overrides it (adds `-local` to versionName). Uncommitted changes add `-dirty`.
+  `WORKSTATION_CONNECT_UPDATE_URL=<url>` at build time overrides it (adds `-local` to versionName). Uncommitted changes add `-dirty`.
 - Silent = self-update (`UPDATE_PACKAGES_WITHOUT_USER_ACTION` + `USER_ACTION_NOT_REQUIRED`), also right after an
   adb/browser install, as long as "install unknown apps" is granted. Otherwise: Home card + notification, tap.
   A failed silent install of a version is retried after 1 h. Checks every 10 min log only new errors (every
   info/warn/error line makes the periodic log upload run; "up to date" and repeats are debug).
 - **Hotspot across the update** (the install kills the process): before the commit `Tether.saveForUpdate` stores
-  "wanted" with a timestamp (prefs `wsconnect-tether`), then the log is uploaded (reason `update`). The new process
-  (`WsConnect.init`, also `BootReceiver` on MY_PACKAGE_REPLACED, idempotent) calls `Tether.restoreAfterUpdate`:
+  "wanted" with a timestamp (prefs `workstation-connect-tether`), then the log is uploaded (reason `update`). The new process
+  (`WorkstationConnect.init`, also `BootReceiver` on MY_PACKAGE_REPLACED, idempotent) calls `Tether.restoreAfterUpdate`:
   wanted again right away (laptop sees FLAG_WANTED), hotspot on once the Shizuku helper binds; ignored when older
   than 5 min, gives up after 5 min without helper. No laptop reconnecting within 3 min → off (`armGoneTimeout`).
   Install failed/needs a tap → flag cleared.
@@ -164,7 +164,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   Refuses `-dirty`/`-local` and non-newer versionCodes. `DRY_RUN=1`: checks only, prints the mcli commands.
 
 Emulator test (`emu workstation-connect`, AVD `Shared_API35`, shared with another app: never wipe/recreate; port 5590): build A and B (B = one commit later, e.g. a temporary empty
-commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; serve B as
+commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2:8765/`; serve B as
 `workstation-connect-<code>.apk` + `update.json` with `python3 -m http.server 8765 --bind 127.0.0.1`; install A,
 `appops set com.rutger.workstationconnect REQUEST_INSTALL_PACKAGES allow`, enable the link → B installs right away,
 `dumpsys activity services com.rutger.workstationconnect` shows LinkService. Fake tethering (as `adb root`):
@@ -204,7 +204,7 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
 
 - `AppLog` (`AppLog.kt`, format in `LogFormat.kt`): `private val log = AppLog.tag("link")`, `log.d/i/w/e(msg[, throwable])`.
   Line `yyyy-MM-dd HH:mm:ss.SSS L tag: message`; multi-line messages and stack traces = one line each, same prefix.
-  All levels: memory, `files/wsconnect.log`, upload, logcat (`wsc.<tag>`, matching priority). Old lines without level
+  All levels: memory, `files/workstation-connect.log`, upload, logcat (`wsc.<tag>`, matching priority). Old lines without level
   still parse. Shizuku helper process: memory + logcat only; `Tether` pulls its lines via `ITetherControl.takeLog`
   after every call and on `IClipWatchCallback.onLog` (tag `helper`).
 
@@ -212,7 +212,7 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
   `./gradlew testDebugUnitTest --tests 'com.rutger.workstationconnect.*'`). Mirrors the laptop's `logs.rs`/`sigv4.rs`.
 - PUT `https://cdn.rutgerpronk.com/wsconnect-logs/phone/<Build.MODEL>/<YYYY-MM-DD>/<HHMMSS>-<reason>.log` (UTC,
   path-style, SigV4 header auth, signed payload, us-east-1, SeaweedFS). Body: header (device, app version, sdk,
-  reasons, time) + AppLog lines after the marker (prefs `wsconnect-logs`: last line of the last successful upload;
+  reasons, time) + AppLog lines after the marker (prefs `workstation-connect-logs`: last line of the last successful upload;
   gone after rotation/clear → whole file), newest ~1 MB.
 - Reasons: `start` (process start, so also after an update), `link-connect`/`link-lost` (RFCOMM), `hotspot-on`/
   `hotspot-fail`, `update` (blocking right before the install commit; install failed), `crash` (uncaught exception
@@ -220,7 +220,7 @@ commit, dropped afterwards) with `WSCONNECT_UPDATE_URL=http://10.0.2.2:8765/`; s
   only with new info/warn/error lines; debug and `upload`-tag lines don't count), `manual` (LogActivity "Logs uploaden", status as extra).
   Triggers within 5 s = one upload; failure keeps the marker, reasons retried with the next trigger.
 - **Key never in git** (public repo): write-only key read at build time by `workstation-connect.gradle` from
-  `~/.config/wsconnect-logs/env` (`WSCONNECT_LOGS_ACCESS_KEY=…`, `WSCONNECT_LOGS_SECRET_KEY=…`; `WSCONNECT_LOGS_ENV`
+  `~/.config/workstation-connect-logs/env` (`WORKSTATION_CONNECT_LOGS_ACCESS_KEY=…`, `WORKSTATION_CONNECT_LOGS_SECRET_KEY=…`; `WORKSTATION_CONNECT_LOGS_ENV`
   overrides the path) into `BuildConfig.LOGS_*`. Missing → empty → upload off (one AppLog line, button hidden).
   The build prints only found/MISSING. It does end up in the published APK: write-only, so worst case is junk uploads.
 - **KDE Connect's own lines**: upstream `android.util.Log` calls are redirected at build time (see Layout) to

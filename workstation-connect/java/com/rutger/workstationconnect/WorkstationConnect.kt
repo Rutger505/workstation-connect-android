@@ -18,8 +18,8 @@ import org.kde.kdeconnect_tp.R
  * Entry point for everything workstation-connect adds to KDE Connect. Upstream's KdeConnect
  * Application calls [isHelperProcess] + [init]; keep upstream hooks to those two calls.
  */
-object WsConnect {
-    private const val PREFS = "wsconnect"
+object WorkstationConnect {
+    private const val PREFS = "workstation-connect"
     private val log = AppLog.tag("app")
 
     /** Shizuku's UserService process (":tether") also creates the Application: skip all app init there. */
@@ -31,6 +31,7 @@ object WsConnect {
 
     fun init(app: Application) {
         val t0 = System.currentTimeMillis()
+        PrefsMigration.run(app) // before anything reads prefs or the log file
         AppLog.init(app)
         LogUpload.init(app) // crash handler early
         Tether.init(app)
@@ -106,8 +107,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return AppLog.d("app", "boot receiver: $action ignored")
-        AppLog.i("app", "${action.substringAfterLast('.')}: link ${if (WsConnect.linkEnabled(context)) "starting" else "off"}")
-        if (WsConnect.linkEnabled(context)) LinkService.start(context)
-        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) Tether.restoreAfterUpdate() // no-op if WsConnect.init did it
+        AppLog.i("app", "${action.substringAfterLast('.')}: link ${if (WorkstationConnect.linkEnabled(context)) "starting" else "off"}")
+        if (WorkstationConnect.linkEnabled(context)) LinkService.start(context)
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) Tether.restoreAfterUpdate() // no-op if WorkstationConnect.init did it
     }
 }

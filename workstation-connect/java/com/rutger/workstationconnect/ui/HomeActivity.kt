@@ -65,7 +65,7 @@ import com.rutger.workstationconnect.Links
 import com.rutger.workstationconnect.Pairing
 import com.rutger.workstationconnect.PairingLogic
 import com.rutger.workstationconnect.Tether
-import com.rutger.workstationconnect.WsConnect
+import com.rutger.workstationconnect.WorkstationConnect
 import com.rutger.workstationconnect.update.UpdateLogic
 import com.rutger.workstationconnect.update.Updater
 import androidx.appcompat.app.AlertDialog
@@ -207,7 +207,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun snapshot(): Ui {
         val all = KdeConnect.getInstance().devices.values
-        val d = WsConnect.laptop(this)
+        val d = WorkstationConnect.laptop(this)
         val laptop = d?.let {
             val battery = it.getPlugin(BatteryPlugin::class.java)?.remoteBatteryInfo
             Laptop(
@@ -223,7 +223,7 @@ class HomeActivity : AppCompatActivity() {
             }
         return Ui(
             laptop = laptop, candidates = candidates, setup = setupSteps(d),
-            linkEnabled = WsConnect.linkEnabled(this), shizukuReady = Tether.ready, error = Tether.lastError,
+            linkEnabled = WorkstationConnect.linkEnabled(this), shizukuReady = Tether.ready, error = Tether.lastError,
             hotspot = Tether.hotspotOn, wanted = Tether.wanted,
             btLaptops = LinkService.clientLabels.map { it.substringAfter('/') },
             notifyAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName),
@@ -402,7 +402,7 @@ class HomeActivity : AppCompatActivity() {
         }
         l.others.forEach { (id, name) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ WsConnect.setLaptop(this@HomeActivity, id); bump() }, Modifier.weight(1f)) { Text("Wissel naar $name") }
+                TextButton({ WorkstationConnect.setLaptop(this@HomeActivity, id); bump() }, Modifier.weight(1f)) { Text("Wissel naar $name") }
                 TextButton({ confirmUnpair(id, name) }) { Text("Ontkoppelen") }
             }
         }
@@ -481,7 +481,7 @@ class HomeActivity : AppCompatActivity() {
             }
             step.startsWith(STEP_PLUGIN) -> {
                 val name = step.removePrefix(STEP_PLUGIN)
-                val plugin = WsConnect.laptop(this)?.pluginsWithoutPermissions?.values?.firstOrNull { it.displayName == name }
+                val plugin = WorkstationConnect.laptop(this)?.pluginsWithoutPermissions?.values?.firstOrNull { it.displayName == name }
                 if (plugin == null) log.w("setup step: plugin $name no longer lacks permissions")
                 plugin?.permissionExplanationDialog?.show(supportFragmentManager, null)
             }
@@ -494,13 +494,13 @@ class HomeActivity : AppCompatActivity() {
             log.i("link switch on: asking permissions first (${missing().joinToString { it.substringAfterLast('.') }})")
             return askPermissions.launch(missing().toTypedArray())
         }
-        WsConnect.setLinkEnabled(this, on)
+        WorkstationConnect.setLinkEnabled(this, on)
         if (on) LinkService.start(this) else LinkService.stop(this)
         bump()
     }
 
     private companion object {
-        const val TAG = "wsconnect-home"
+        const val TAG = "workstation-connect-home"
         const val SHIZUKU = "moe.shizuku.privileged.api"
         const val STEP_PERMISSIONS = "Rechten geven"
         const val STEP_BATTERY = "Batterijbeperking uitzetten"
