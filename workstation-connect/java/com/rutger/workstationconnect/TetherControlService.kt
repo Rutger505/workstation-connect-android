@@ -40,7 +40,7 @@ class TetherControlService : ITetherControl.Stub {
             .onSuccess { log.d("context rebased onto $SHELL") }
             .getOrElse { setupError += "asShell: ${describe(it)}; "; log.e("asShell failed, tethering calls will likely be refused", it); context }
         runCatching { initBluetoothFramework() }
-            .onFailure { setupError += "bluetooth: ${describe(it)}; "; log.e("bluetooth framework init failed, btRelease will fail", it) }
+            .onFailure { setupError += "bluetooth: ${describe(it)}; "; log.e("bluetooth framework init failed, btRelease and btConnect will fail", it) }
     }
 
     /** Before the first BluetoothManager: the context caches it with whatever adapter it got. */
@@ -160,6 +160,13 @@ class TetherControlService : ITetherControl.Stub {
         if (isConnected(device)) "FAIL still connected after ${BT_RELEASE_TIMEOUT_MS / 1000}s".also { log.w("btRelease $mac: $it") }
         else "OK released".also { log.i("btRelease $mac: released in ${ms(t0)} ms") }
     }.getOrElse { log.e("btRelease $mac failed", it); "FAIL ${describe(it)}" }
+
+    override fun btConnect(mac: String): String = runCatching {
+        val adapter = shell.getSystemService(BluetoothManager::class.java)?.adapter ?: return "FAIL no Bluetooth adapter"
+        val code = BluetoothDevice::class.java.getMethod("connect").invoke(adapter.getRemoteDevice(mac)) as Int
+        if (code == BT_SUCCESS) "OK connecting".also { log.d("btConnect $mac: $it") }
+        else "FAIL connect returned $code".also { log.w("btConnect $mac: $it") }
+    }.getOrElse { log.e("btConnect $mac failed", it); "FAIL ${describe(it)}" }
 
     private fun isConnected(device: BluetoothDevice): Boolean =
         BluetoothDevice::class.java.getMethod("isConnected").invoke(device) as Boolean

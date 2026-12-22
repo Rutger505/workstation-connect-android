@@ -16,14 +16,19 @@ object BluetoothRelease {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-btrelease") } // helper call blocks up to ~4 s
 
     /** Any thread. [send] writes a frame to the laptop that asked (its own writer thread). */
-    fun request(laptop: String, req: Byte, mac: ByteArray, send: (ByteArray) -> Unit) = worker.execute {
+    fun request(laptop: String, req: Byte, mac: ByteArray, send: (ByteArray) -> Unit) {
+        val address = Proto.macString(mac)
+        BluetoothTakeover.laptopTakes(address)
+        worker.execute { release(laptop, req, address, send) }
+    }
+
+    private fun release(laptop: String, req: Byte, address: String, send: (ByteArray) -> Unit) {
         val t0 = SystemClock.elapsedRealtime()
         val r = req.toInt() and 0xff
-        val address = Proto.macString(mac)
         log.d("release of $address requested by $laptop (req $r)")
         val helper = Tether.helper ?: run {
             log.w("release of $address req $r: no shizuku helper")
-            return@execute send(Proto.btReleaseReply(req, Proto.BT_NO_HELPER))
+            return send(Proto.btReleaseReply(req, Proto.BT_NO_HELPER))
         }
         val res = try {
             helper.btRelease(address)

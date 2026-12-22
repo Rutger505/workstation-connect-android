@@ -29,6 +29,7 @@ import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import com.rutger.workstationconnect.bluetooth.BluetoothRelease
+import com.rutger.workstationconnect.bluetooth.BluetoothTakeover
 import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
 import com.rutger.workstationconnect.screen.ScreenSession
@@ -109,7 +110,7 @@ class LinkService : Service() {
                     when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
                         // Always reopen on ON: after a stack restart without TURNING_OFF the old
                         // server socket may be dead but non-null.
-                        BluetoothAdapter.STATE_ON -> { log.i("bluetooth on: rfcomm server (re)start"); stopServer(); startServer() }
+                        BluetoothAdapter.STATE_ON -> { log.i("bluetooth on: rfcomm server (re)start"); BluetoothTakeover.bluetoothTurnedOn(); stopServer(); startServer() }
                         BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
                             if (server != null || clients.isNotEmpty()) log.i("bluetooth off: rfcomm server stopped, ${clients.size} client(s) closed")
                             stopServer()
@@ -168,6 +169,7 @@ class LinkService : Service() {
             addAction(Intent.ACTION_PACKAGES_UNSUSPENDED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }, RECEIVER_EXPORTED)
+        BluetoothTakeover.start(this) { frame -> clients.toList().onEach { it.send(frame) }.size }
         runCatching {
             getSystemService(TelephonyManager::class.java).registerTelephonyCallback(mainExecutor, signalCallback)
         }.onFailure { log.w("signal listener not registered, signal stays unknown", it) }
@@ -201,6 +203,7 @@ class LinkService : Service() {
         batterySaver.stop()
         Tailscale.clearWarning(this)
         Tether.unlisten(tetherListener)
+        BluetoothTakeover.stop(this)
         runCatching { unregisterReceiver(receiver) }.onFailure { log.w("unregister receiver", it) }
         runCatching { getSystemService(TelephonyManager::class.java).unregisterTelephonyCallback(signalCallback) }
             .onFailure { log.d("unregister signal listener: ${it.javaClass.simpleName}") } // never registered
@@ -346,6 +349,9 @@ class LinkService : Service() {
             Proto.CMD_BT_RELEASE ->
                 if (payload.size < 8) log.w("laptop: bt-release frame of ${payload.size} bytes ignored (${c.label})")
                 else BluetoothRelease.request(c.label, payload[1], payload.copyOfRange(2, 8), c::send)
+            Proto.CMD_BT_RELEASE_REPLY ->
+                if (payload.size < 3) log.w("laptop: bt-release-reply frame of ${payload.size} bytes ignored (${c.label})")
+                else BluetoothTakeover.reply(c.label, payload[1], payload[2].toInt() and 0xff)
             Proto.CMD_RETIRED_BT_OFF, Proto.CMD_RETIRED_ON_BT ->
                 log.w("laptop: ${Proto.cmdName(cmd)} command ignored (${c.label}, old laptop app?)")
             else -> log.w("laptop: ${Proto.cmdName(cmd)} command ignored (${c.label}, newer laptop app?)")

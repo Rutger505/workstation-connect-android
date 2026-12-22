@@ -189,6 +189,19 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2
 - Disconnect only: the phone stays bonded and may reconnect the device later (e.g. when it powers on again)
 - Needs the Shizuku helper: wireless debugging once per boot (Pitfalls). AppLog tag `btrelease` (MAC is logged, not secret)
 
+## Bluetooth takeover (Shizuku)
+
+- Phone connects a Bluetooth audio device (tap in Android's own Bluetooth settings) that a laptop holds: the device refuses
+  or doesn't answer → protocol v10 frame `[131, req, mac]` to every connected laptop, answer cmd 9 `[9, req, status]`
+  (0 released, 2 failed, 3 not connected there) → once released the phone connects it, retrying up to 20 s
+- App: `bluetooth/BluetoothTakeover.kt` (A2DP/HFP/LE Audio state broadcasts, own worker thread) + `BluetoothTakeoverLogic`.
+  Helper: `TetherControlService.btConnect` (AIDL 13, reflective `BluetoothDevice.connect()`)
+- Only an attempt that fails or takes > 2 s counts: devices that take several hosts at once stay on the laptop too
+- Left alone: attempts within 10 s after Bluetooth turned on (Android's own reconnects) and within 10 s after a laptop's
+  release request (it's connecting the device itself; also stops a running takeover)
+- Without the Shizuku helper the laptop still releases, only our retry is missing: tap the device again
+- Audio devices only (no keyboards/mice). AppLog tag `bttakeover`
+
 ## scrcpy spike (branch scrcpy-spike, feasibility only)
 
 - Question: can the Shizuku helper (shell uid) run scrcpy-server without adb? Later idea: laptop scrcpy with a fake `adb` (`ADB` env) tunnelling the socket over the link
