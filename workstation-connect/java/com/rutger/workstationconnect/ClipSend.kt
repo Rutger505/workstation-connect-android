@@ -38,7 +38,7 @@ object ClipSend {
     @JvmStatic
     fun isFileClipText(text: String?): Boolean = text != null && text == fileClipText
 
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-clipsend").apply { isDaemon = true } }
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-clipsend").apply { isDaemon = true } }
 
     /**
      * Hook from upstream ClipboardListener.onClipboardChanged (main thread, after its duplicate check).

@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 /** Process-wide owner of the Shizuku helper and the phone's tethering state. */
 object Tether {
     private const val TETHER_STATE_CHANGED = "android.net.conn.TETHER_STATE_CHANGED"
-    private const val PREFS = "wsconnect-tether"
+    private const val PREFS = "workstation-connect-tether"
     private const val KEY_RESTORE_AT = "restore_after_update_at"
     /** A saved "hotspot wanted" older than this is ignored, and a restore waiting for Shizuku gives up. */
     private const val RESTORE_MAX_MS = 5 * 60_000L
@@ -111,7 +111,7 @@ object Tether {
     }
 
     /**
-     * New process after an update (WsConnect.init / BootReceiver MY_PACKAGE_REPLACED, idempotent): hotspot
+     * New process after an update (WorkstationConnect.init / BootReceiver MY_PACKAGE_REPLACED, idempotent): hotspot
      * back on if it was wanted, as soon as the Shizuku helper is bound ([connection]).
      */
     fun restoreAfterUpdate() {

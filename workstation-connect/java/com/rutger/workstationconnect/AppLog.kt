@@ -17,7 +17,7 @@ import com.rutger.workstationconnect.LogFormat.Level
 
 /**
  * App log: mirrored to logcat (tag "wsc.<tag>", matching priority), kept in memory (last [MAX] lines, shown in
- * LogActivity) and appended to files/wsconnect.log (rotated to .1 at [ROTATE_BYTES], so ~2 × that on disk) by one
+ * LogActivity) and appended to files/workstation-connect.log (rotated to .1 at [ROTATE_BYTES], so ~2 × that on disk) by one
  * background thread. Survives process death; [init] reloads the tail and writes a "--- app start ---" separator.
  * Line format: [LogFormat] ("yyyy-MM-dd HH:mm:ss.SSS L tag: message"); all levels go to the file and the upload.
  * Before [init] (and in the Shizuku helper process) memory only: the helper hands its lines over via [take]/[forward].
@@ -36,19 +36,20 @@ object AppLog {
 
     fun tag(tag: String) = Logger(LogFormat.cleanTag(tag))
 
+    const val FILE = "workstation-connect.log"
     private const val MAX = 2000
     private const val ROTATE_BYTES = 256 * 1024L
     private val lines = ArrayDeque<String>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
-    private val io = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-log").apply { isDaemon = true } }
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-log").apply { isDaemon = true } }
     private val fmt = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT) }
     @Volatile private var file: File? = null
     private var out: FileOutputStream? = null // io thread only
 
-    /** Main process, once (WsConnect.init). */
+    /** Main process, once (WorkstationConnect.init). */
     fun init(context: Context) {
         if (file != null) return
-        val f = File(context.filesDir, "wsconnect.log")
+        val f = File(context.filesDir, FILE)
         val old = synchronized(lines) {
             val loaded = (readLines(rotated(f)) + readLines(f)).takeLast(MAX)
             val early = lines.toList() // logged before init: keep after the reloaded history

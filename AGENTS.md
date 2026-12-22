@@ -23,7 +23,8 @@ DRY_RUN=1 workstation-connect/publish
 ## Map
 
 All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `.` below), wired into upstream's source sets by `workstation-connect.gradle`.
-- `WsConnect.kt`: `init` = single entry from upstream `KdeConnect.kt` (starts AppLog, LogUpload, Tether, Clipboard, LinkService, Updater, Diag, Pairing; forces KDE Bluetooth on + MPRIS keep-watching off); `isHelperProcess`; prefs (link on/off, chosen laptop); `BootReceiver` (boot, MY_PACKAGE_REPLACED).
+- `WorkstationConnect.kt`: `init` = single entry from upstream `KdeConnect.kt` (starts AppLog, LogUpload, Tether, Clipboard, LinkService, Updater, Diag, Pairing; forces KDE Bluetooth on + MPRIS keep-watching off); `isHelperProcess`; prefs (link on/off, chosen laptop); `BootReceiver` (boot, MY_PACKAGE_REPLACED).
+- `PrefsMigration.kt` (+ `PrefsMigrationLogic`), TRANSITIONAL: prefs, log file and worker stored under the old name `wsconnect`; runs first in `WorkstationConnect.init`.
 - `LinkService.kt`: foreground service, RFCOMM server (multi-client, reader thread + writer per socket), `command()` dispatch, `stateBytes()`/`pushState()`, battery/signal, Shizuku warning 7702, owns `BatterySaver`, 3 min gone timeout.
 - `Proto.kt`: wire constants, `VERSION`, `screenReply`, log helpers. `StatusNotification.kt`: the one ongoing notification (ID 1, shared with upstream's `BackgroundService`).
 - `Tether.kt`: binds the Shizuku UserService (`processNameSuffix("tether")`), hotspot on/off + wanted/error state, tether broadcast, `shell()`, `pullHelperLog`, update save/restore. `Tether.helper` = the `ITetherControl` for other features.
@@ -40,12 +41,12 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 
 ## Data flow
 
-- Start: upstream `KdeConnect.onCreate` → helper process? stop : `WsConnect.init`. Helper process = `TetherControlService` only.
+- Start: upstream `KdeConnect.onCreate` → helper process? stop : `WorkstationConnect.init`. Helper process = `TetherControlService` only.
 - Laptop → phone: RFCOMM frame → `LinkService` reader → `command()` → `Tether.on/off` | `Links.dropLaptopLan` | `Tailscale.laptopSent` | `ScreenSession.request`.
 - Phone → laptop: any state change (Tether listener, battery, signal, Tailscale) → `pushState()` → 8-byte state frame to every client when it differs; also on accept and as ping reply.
 - Hotspot: `Tether.on` → worker → `ITetherControl.startHotspot` (helper, shell uid) → `TETHER_STATE_CHANGED` broadcast → `Tether.hotspotOn` → listeners → state frame.
 - Helper logs: helper buffers lines → app calls `takeLog` after every call / on `onLog` callbacks → AppLog tag `helper`.
-- Logs: `AppLog` → memory + `files/wsconnect.log` + logcat `wsc.<tag>` → `LogUpload.trigger(reason)` → SigV4 PUT to bucket `wsconnect-logs/phone/…`.
+- Logs: `AppLog` → memory + `files/workstation-connect.log` + logcat `wsc.<tag>` → `LogUpload.trigger(reason)` → SigV4 PUT to bucket `wsconnect-logs/phone/…`.
 - Clipboard: KDE Connect's `ClipboardListener`/`ClipboardPlugin` hooks call into `Clipboard`/`ClipWatch`/`ClipFile`/`ClipSend`; the KDE Connect protocol itself stays upstream's.
 
 ## Recipes
@@ -54,7 +55,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - **Shizuku helper capability**: AIDL method with the next free transaction number → `TetherControlService` impl (log via AppLog, results as "OK …"/"FAIL …" strings) → app side through `Tether.helper`, `Tether.pullHelperLog()` after the call → no-helper path (helper is gone until wireless debugging after every reboot). Callbacks: new oneway AIDL interface with `onLog`.
 - **Upstream hook** (clipboard, LAN, notifications): smallest possible call into our code in the upstream file, marked `// workstation-connect`, logic in our file → add the file + what it does to WORKSTATION-CONNECT.md "Layout". Reflection/mirrored logic instead of a hook → also its recheck note there.
 - **Warning notification**: next free ID (1 status, 7702 Shizuku, 7703 BatterySaver, 7704 Tailscale, 7705 Updater: keep the list in `Updater.kt` current), channel `highpriority`, not ongoing (so NotificationsPlugin forwards it to the laptop), alert once per step, clear on recovery; thresholds/decisions in a `*Logic` with tests.
-- **New feature in general**: Android glue in `Foo.kt`, decisions in pure `FooLogic` (JVM test in `test/`), started from `WsConnect.init` or `LinkService`, AppLog tag, WORKSTATION-CONNECT.md section, issue number `(#N)` in commit subjects.
+- **New feature in general**: Android glue in `Foo.kt`, decisions in pure `FooLogic` (JVM test in `test/`), started from `WorkstationConnect.init` or `LinkService`, AppLog tag, WORKSTATION-CONNECT.md section, issue number `(#N)` in commit subjects.
 - **Trackpad gesture/button**: `TrackpadActivity` (+ pure helper like `SwipeNav`, tested with synthetic events in `SwipeNavTest`); input goes out as upstream mousepad packets (`specialKey` from `KeyListenerView.SpecialKeysMap`).
 - **Upstream merge**: branch `upstream-vX.Y.Z`, `git merge vX.Y.Z`, conflicts only in hooked files (modify/delete on dropped receivers: `git rm` again) → recheck reflection fields, `KeyListenerView` routing, `mpris_keepwatching_key`, mirrored `sendNotification`, new upstream `Log` calls for `KdeLogFilter` → build + tests → PR, merge (never squash), publish.
 - **Release**: merge to main, push, `DRY_RUN=1 workstation-connect/publish`, then for real (clean pushed main only).
@@ -65,13 +66,13 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - Our code only in `workstation-connect/` + the marked upstream hooks listed in WORKSTATION-CONNECT.md. Keep own changes in few separate files/commits so upstream merges stay cheap.
 - Never edit upstream strings: "Workstation Connect" rebrand happens at build time in `workstation-connect.gradle`. apply-from scripts can't see AGP classes: load them reflectively; classes implementing AGP API go in `workstation-connect/build-logic` (Gradle 9 rejects them from other classloaders).
 - Unwanted upstream code (mouse/keyboard receivers): delete, never exclude; KSP's plugin index ignores source-set excludes.
-- App id `com.rutger.workstationconnect` (was `com.rutger.wsconnect`: different app to Android), version `v<n>`, ship the **debug** build (upstream `debug.keystore`, so updates install over each other). Build of a dirty tree = `-dirty`, `WSCONNECT_UPDATE_URL` = `-local`: publish refuses both, commit first.
+- App id `com.rutger.workstationconnect` (was `com.rutger.wsconnect`: different app to Android), version `v<n>`, ship the **debug** build (upstream `debug.keystore`, so updates install over each other). Build of a dirty tree = `-dirty`, `WORKSTATION_CONNECT_UPDATE_URL` = `-local`: publish refuses both, commit first.
 - Publish only via `workstation-connect/publish` on a clean, pushed main (`DRY_RUN=1` to check). Never copy the APK to the CDN by hand: installed apps auto-update from `update.json` (`version.json` = retired channel of the old app id: never write it).
-- Logs key never in git (public repo): read at build time from `~/.config/wsconnect-logs/env`.
+- Logs key never in git (public repo): read at build time from `~/.config/workstation-connect-logs/env`.
 - **Logging**: every change ships with AppLog lines (`AppLog.tag(...)`, never `android.util.Log` in our code): state changes/lifecycle `i`, decisions/skips + frames `d`, failures `w`/`e` with context + throwable (no silent `runCatching`), changes not repeats in loops. Every `i`/`w`/`e` makes the periodic upload run: routine lines are `d`. Never secrets or content (clipboard/notification text, keys, signed URLs).
 - **Contracts with the laptop repo** change together: protocol (README + `proto.rs` + `Proto.kt`), screen wire format (README test vector + `screenwire.rs` + `ScreenWire.kt`), log upload (`logs.rs`/`sigv4.rs` + `logs/`).
 - **Docs**: behaviour or hook change → WORKSTATION-CONNECT.md section. Moving/renaming a file, class, AIDL method or notification ID → update the Map/Recipes here in the same change.
-- UI text in our screens is Dutch (hardcoded in Compose); code, docs, commits English. No "wsconnect" in anything Rutger sees (code identifiers/prefs may keep it).
+- UI text in our screens is Dutch (hardcoded in Compose); code, docs, commits English. Name: always `workstation-connect`, never `wsconnect` (also in code and prefs; left only in `PrefsMigration.kt`).
 
 ## Testing
 
@@ -83,7 +84,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 ## Pitfalls
 
 - Shizuku tethering: run as UserService (shell uid has TETHER_PRIVILEGED); `TetheringManager.startTethering/stopTethering` are @SystemApi → reflection; rebase context onto `com.android.shell` (TetheringService checks package vs uid); try `setExemptFromEntitlementCheck(true)` first. Reference github.com/carlelieser/shizzi: no license, read, don't copy.
-- Shizuku UserService process also runs `App.onCreate`: main-process-only init guarded by process name (`WsConnect.isHelperProcess`).
+- Shizuku UserService process also runs `App.onCreate`: main-process-only init guarded by process name (`WorkstationConnect.isHelperProcess`).
 - Shizuku needs a wireless-debugging restart after every phone reboot; wireless debugging only works on Wi-Fi. Reboot on the road = no auto hotspot until some Wi-Fi. `LinkService` warns (7702, 15 s grace) while `Tether.ready` is false.
 - Extreme Battery Saver pauses the app and stops the hotspot (even for essential apps); `BatterySaver` warns ahead (7703). It pauses Tailscale too: VPN stays up with a dead address → `Tailscale` reports none + flag, warns (7704). Never suggest essential apps (Rutger's wish).
 - Tailscale IP: VPN network LinkProperties only, never interface scans (mobile data rmnet has a carrier CGNAT 100.64/10 address too).
@@ -95,6 +96,6 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - Silent update: never use `setAppNotInteractingRequired` (KDE Connect always has traffic) or `setAppNotForegroundRequired` (counts the FGS). Shizuku rebind after MY_PACKAGE_REPLACED untested on a Pixel.
 - Play Protect blocks browser-installed APKs with notification-listener/SMS perms (Rutger turned scanning off); `adb install` is the clean route.
 - Upstream internals read by reflection (`Device.links`, `LanLink.socket` in `Links.kt`) and mirrored logic (`NotificationsPlugin.sendNotification` in `Diag.kt`): recheck on every upstream merge.
-- Trackpad: volume keys = mouse buttons only while it's in the foreground (`dispatchKeyEvent` routes them around `KeyListenerView`, whose `onKeyUp` eats every key but BACK). Sideways: 3-finger tap then swipe = "up" (pref `wsconnect_trackpad`/`up_edge`, activity portrait-locked). Fast 2-finger swipe right/left = back/forward (`SwipeNav`, Alt+Left/Right specialKey: virtual pointer can't swipe, mousepad has no buttons 8/9); fires once, not again on finger lift.
+- Trackpad: volume keys = mouse buttons only while it's in the foreground (`dispatchKeyEvent` routes them around `KeyListenerView`, whose `onKeyUp` eats every key but BACK). Sideways: 3-finger tap then swipe = "up" (pref `workstation_connect_trackpad`/`up_edge`, activity portrait-locked). Fast 2-finger swipe right/left = back/forward (`SwipeNav`, Alt+Left/Right specialKey: virtual pointer can't swipe, mousepad has no buttons 8/9); fires once, not again on finger lift.
 - Notification IDs collide silently (7703 was reused once): check the list before picking one.
 - Phone side verified on Pixel 9 (Android 17, sdk 37): hotspot on ~2.7 s, off <0.5 s.

@@ -14,7 +14,7 @@ import org.kde.kdeconnect.ui.MainActivity
  * "Geavanceerde instellingen" and for pairing notifications.
  */
 object HomeRedirect {
-    private const val EXTRA_ADVANCED = "wsconnect_advanced"
+    private const val EXTRA_ADVANCED = "workstation_connect_advanced"
 
     fun advancedIntent(c: Context) = Intent(c, MainActivity::class.java).putExtra(EXTRA_ADVANCED, true)
 

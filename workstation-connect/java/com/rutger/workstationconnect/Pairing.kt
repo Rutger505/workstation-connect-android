@@ -56,9 +56,9 @@ object Pairing {
 
     private class Search(val host: String, val since: Long, var addresses: Set<String>? = null, var lastBroadcast: Long = since)
 
-    /** Main process (WsConnect.init), after upstream loaded the remembered devices. */
+    /** Main process (WorkstationConnect.init), after upstream loaded the remembered devices. */
     fun init(app: Application) {
-        KdeConnect.getInstance().addDeviceListChangedCallback("wsconnect-pairing") { attachAll() }
+        KdeConnect.getInstance().addDeviceListChangedCallback("workstation-connect-pairing") { attachAll() }
         attachAll()
         log.d("init: callbacks on ${attached.size} devices")
     }
@@ -108,7 +108,7 @@ object Pairing {
         val d = KdeConnect.getInstance().getDevice(id) ?: return log.w("request ($source): device $id gone")
         log.i("${d.name} ($id): pair request ($source), state ${d.pairStatus}, reachable ${d.isReachable}, via ${Links.via(d)?.name?.lowercase() ?: "-"}")
         failures.remove(id)
-        WsConnect.setLaptop(c, id)
+        WorkstationConnect.setLaptop(c, id)
         requestedAt[id] = SystemClock.elapsedRealtime()
         d.requestPairing() // RequestedByPeer → accepts theirs; unreachable → pairingFailed
     }
@@ -124,7 +124,7 @@ object Pairing {
     fun accept(c: Context, id: String) {
         val d = KdeConnect.getInstance().getDevice(id) ?: return log.w("accept: device $id gone")
         log.i("${d.name} ($id): accepting its pair request")
-        WsConnect.setLaptop(c, id)
+        WorkstationConnect.setLaptop(c, id)
         d.acceptPairing()
     }
 
@@ -178,7 +178,7 @@ object Pairing {
                 s.addresses = addrs
                 log.d("add by IP: $host = ${addrs.joinToString()}")
             }
-        }, "wsconnect-resolve").start()
+        }, "workstation-connect-resolve").start()
         BackgroundService.ForceRefreshConnections(c)
         handler.postDelayed({ tick(c, s) }, TICK_MS)
     }
@@ -210,7 +210,7 @@ object Pairing {
         val ms = SystemClock.elapsedRealtime() - s.since
         if (d.isPaired) {
             log.i("add by IP: ${s.host} is ${d.name}, already paired (found after $ms ms)")
-            WsConnect.setLaptop(c, d.deviceId)
+            WorkstationConnect.setLaptop(c, d.deviceId)
             return finish(ByIp.AlreadyPaired(s.host, d.name))
         }
         log.i("add by IP: ${s.host} is ${d.name} (found after $ms ms, state ${d.pairStatus}): requesting pairing")

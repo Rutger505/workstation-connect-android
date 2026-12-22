@@ -25,7 +25,7 @@ object ClipFile {
     private val log = AppLog.tag("clipfile")
 
     // One at a time, off the link thread: a payload read blocks until the transfer is done.
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-clipfile").apply { isDaemon = true } }
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-clipfile").apply { isDaemon = true } }
 
     /** Hook from upstream ClipboardPlugin.onPacketReceived. Takes ownership of the payload. */
     @JvmStatic

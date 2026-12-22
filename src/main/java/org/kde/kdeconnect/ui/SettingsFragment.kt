@@ -67,7 +67,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             persistentNotificationPref(context),
             trustedNetworkPref(context),
             devicesByIpPref(context),
-            // workstation-connect: bluetoothSupportPref removed, KDE Connect over Bluetooth is always on (WsConnect.init)
+            // workstation-connect: bluetoothSupportPref removed, KDE Connect over Bluetooth is always on (WorkstationConnect.init)
             exportLogsPref(context),
             moreSettingsPref(context),
         ).forEach(screen::addPreference)

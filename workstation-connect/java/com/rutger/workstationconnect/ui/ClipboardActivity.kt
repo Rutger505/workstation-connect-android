@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rutger.workstationconnect.AppLog
 import com.rutger.workstationconnect.Clipboard
-import com.rutger.workstationconnect.WsConnect
+import com.rutger.workstationconnect.WorkstationConnect
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.ui.compose.KdeTheme
 
@@ -97,7 +97,7 @@ class ClipboardActivity : AppCompatActivity() {
     }
 
     private fun send(text: String) {
-        val plugin = WsConnect.laptop(this)?.getPlugin(ClipboardPlugin::class.java)
+        val plugin = WorkstationConnect.laptop(this)?.getPlugin(ClipboardPlugin::class.java)
             ?: return Toast.makeText(this, "Laptop niet bereikbaar", Toast.LENGTH_SHORT).show()
                 .also { log.w("send to laptop: no laptop clipboard plugin (unreachable?)") }
         log.i("history item sent to laptop (${text.length} chars)")

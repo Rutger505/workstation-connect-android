@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  */
 object ScreenSession {
     private val log = AppLog.tag("screen")
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "wsconnect-screen") } // helper calls block
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-screen") } // helper calls block
     private val random = SecureRandom()
     @Volatile private var current: Pair<Int, String>? = null // session id, laptop label
 

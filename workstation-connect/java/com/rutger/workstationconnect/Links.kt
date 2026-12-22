@@ -57,7 +57,7 @@ object Links {
      * Only the laptop's LAN link; Bluetooth links and tethering are untouched.
      */
     fun dropLaptopLan(c: Context) = ThreadHelper.runOnNewThread {
-        val d = WsConnect.laptop(c) ?: return@runOnNewThread log.d("net changed: no paired laptop, nothing to drop")
+        val d = WorkstationConnect.laptop(c) ?: return@runOnNewThread log.d("net changed: no paired laptop, nothing to drop")
         val lan = of(d).filterIsInstance<LanLink>()
         if (lan.isEmpty()) return@runOnNewThread log.d("net changed: ${d.name} has no LAN link, nothing to drop")
         val t0 = System.currentTimeMillis()

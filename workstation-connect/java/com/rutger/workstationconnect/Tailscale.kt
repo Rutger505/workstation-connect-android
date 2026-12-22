@@ -27,7 +27,7 @@ import java.net.InetAddress
  */
 object Tailscale {
     /** In `<package>_preferences`, the file LanLinkProvider watches. "<bt address>=<ip>;…" */
-    const val PREF_KEY = "wsconnect_tailscale_laptops"
+    const val PREF_KEY = "workstation_connect_tailscale_laptops"
     private val log = AppLog.tag("tailscale")
 
     /** Tailscale's Android app (Play Store and F-Droid builds). Visible to us via upstream's QUERY_ALL_PACKAGES. */

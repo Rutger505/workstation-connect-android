@@ -378,7 +378,7 @@ class TrackpadActivity : Activity() {
         private const val SCROLL_FACTOR = 0.35
         private const val MIN_SCROLL = 2.5
         private const val TAP_MS = 220L
-        private const val PREFS = "wsconnect_trackpad"
+        private const val PREFS = "workstation_connect_trackpad"
         private const val KEY_UP_EDGE = "up_edge"
 
         fun intent(c: Context, deviceId: String) =
