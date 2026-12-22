@@ -39,6 +39,19 @@ class TetherControlService : ITetherControl.Stub {
         shell = runCatching { asShell(context) }
             .onSuccess { log.d("context rebased onto $SHELL") }
             .getOrElse { setupError += "asShell: ${describe(it)}; "; log.e("asShell failed, tethering calls will likely be refused", it); context }
+        runCatching { initBluetoothFramework() }
+            .onFailure { setupError += "bluetooth: ${describe(it)}; "; log.e("bluetooth framework init failed, btRelease will fail", it) }
+    }
+
+    /** Before the first BluetoothManager: the context caches it with whatever adapter it got. */
+    private fun initBluetoothFramework() {
+        val initializer = Class.forName("android.bluetooth.BluetoothFrameworkInitializer")
+        if (initializer.getMethod("getBluetoothServiceManager").invoke(null) != null) return
+        // Normally set by ActivityThread.initializeMainlineModules(), which this app_process never runs:
+        // without it BluetoothManager.getAdapter() returns null
+        val serviceManager = Class.forName("android.os.BluetoothServiceManager")
+        initializer.getMethod("setBluetoothServiceManager", serviceManager).invoke(null, serviceManager.getConstructor().newInstance())
+        log.d("bluetooth framework initialized")
     }
 
     private val manager: Any get() = shell.getSystemService("tethering") ?: error("tethering service unavailable")
