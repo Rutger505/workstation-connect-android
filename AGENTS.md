@@ -1,7 +1,7 @@
 # workstation-connect-android: agent notes
 
 Fork of KDE Connect Android (GPL) = phone side of workstation-connect: own home screen, auto hotspot (Bluetooth RFCOMM control link + Shizuku tethering), trackpad, Tailscale address swap, updater, log upload. KDE Connect stays the engine (pairing, encryption, notifications, clipboard, files).
-`WORKSTATION-CONNECT.md` = per-feature reference (layout + every upstream hook, link, Battery Saver, Tailscale, clipboard, pairing, upstream merges, updates + publish, emulator test, screen session, log upload): read the matching section before changing a feature. `README.md` is upstream's: don't edit.
+`WORKSTATION-CONNECT.md` = per-feature reference (layout + every upstream hook, link, Battery Saver, Tailscale, clipboard, pairing, upstream merges, updates + publish, emulator test, screen session, Bluetooth release, log upload): read the matching section before changing a feature. `README.md` is upstream's: don't edit.
 Link protocol: single source in the laptop repo README (Rutger505/workstation-connect, `~/Source/workstation-connect`, section "How it works", "Protocol vN"). Laptop side of every contract: `laptop/src/proto.rs`, `screenwire.rs`, `logs.rs`/`sigv4.rs`.
 
 ## Commands
@@ -25,15 +25,15 @@ DRY_RUN=1 workstation-connect/publish
 All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `.` below), wired into upstream's source sets by `workstation-connect.gradle`.
 - `WsConnect.kt`: `init` = single entry from upstream `KdeConnect.kt` (starts AppLog, LogUpload, Tether, Clipboard, LinkService, Updater, Diag, Pairing; forces KDE Bluetooth on + MPRIS keep-watching off); `isHelperProcess`; prefs (link on/off, chosen laptop); `BootReceiver` (boot, MY_PACKAGE_REPLACED).
 - `LinkService.kt`: foreground service, RFCOMM server (multi-client, reader thread + writer per socket), `command()` dispatch, `stateBytes()`/`pushState()`, battery/signal, Shizuku warning 7702, owns `BatterySaver`, 3 min gone timeout.
-- `Proto.kt`: wire constants, `VERSION`, `screenReply`, log helpers. `StatusNotification.kt`: the one ongoing notification (ID 1, shared with upstream's `BackgroundService`).
+- `Proto.kt`: wire constants, `VERSION`, `screenReply`, `btReleaseReply`, log helpers. `StatusNotification.kt`: the one ongoing notification (ID 1, shared with upstream's `BackgroundService`).
 - `Tether.kt`: binds the Shizuku UserService (`processNameSuffix("tether")`), hotspot on/off + wanted/error state, tether broadcast, `shell()`, `pullHelperLog`, update save/restore. `Tether.helper` = the `ITetherControl` for other features.
-- `TetherControlService.kt`: helper side (shell uid): reflective `TetheringManager`, shell, clip watch, scrcpy spike, screen session. AIDL in `aidl/…/ITetherControl.aidl` (+ `IClipWatchCallback`, `IScreenCallback`; explicit transaction numbers).
+- `TetherControlService.kt`: helper side (shell uid): reflective `TetheringManager`, shell, clip watch, scrcpy spike, screen session, `btRelease` (AIDL 12, reflective `BluetoothDevice.disconnect`). AIDL in `aidl/…/ITetherControl.aidl` (+ `IClipWatchCallback`, `IScreenCallback`; explicit transaction numbers).
 - `BatterySaver.kt` (+ `BatterySaverLogic`): EBS warnings 7703. `Tailscale.kt` (+ `TailscaleLogic`): own VPN IPv4 + paused flag, laptops' IPs (cmd 6) into LanLinkProvider, warning 7704.
 - `Links.kt`: reflection on `Device.links`/`LanLink.socket`, `dropLaptopLan` (cmd 3). `Diag.kt`: per-device + notification-filter debug lines (mirrors `NotificationsPlugin.sendNotification`). `Pairing.kt` (+ `PairingLogic`): pairing callbacks, add-by-IP.
 - Clipboard: `Clipboard.kt` (history, auto-sync setup), `ClipWatch.kt` (logcat trigger in helper or in-app), `ClipFile.kt` (laptop → phone image/file, `ClipFileProvider`), `ClipSend.kt` (phone → laptop images); the last three have a `*Logic` object.
 - Logging: `AppLog.kt` + `LogFormat.kt`; `KdeLog.kt` + `KdeLogFilter.kt` (upstream `Log` calls, redirected by `build-logic/…/WsKdeLogFactory.java`); `logs/` `LogUpload` + pure `LogUploadLogic`, `SigV4`.
 - `update/`: `Updater` (check, download, PackageInstaller, notification 7705), `UpdateLogic`, `UpdateWorker` (15 min WorkManager), `UpdateReceiver`.
-- `screen/ScreenSession.kt` (cmd 7 → helper `screenOpen` → reply 129). `scrcpy/`: helper side `ScreenHost` (listener, auth, relay), `ScreenWire` (pure crypto/framing), `ServerProcess`; spike-only `ScrcpyProbe`/`ScrcpyServer`/`ScrcpySpike`; `assets/scrcpy-server.jar` (v5.0.1 = `ScrcpyProbe.VERSION`).
+- `screen/ScreenSession.kt` (cmd 7 → helper `screenOpen` → reply 129). `bluetooth/BluetoothRelease.kt` (cmd 8 → helper `btRelease` → reply 130). `scrcpy/`: helper side `ScreenHost` (listener, auth, relay), `ScreenWire` (pure crypto/framing), `ServerProcess`; spike-only `ScrcpyProbe`/`ScrcpyServer`/`ScrcpySpike`; `assets/scrcpy-server.jar` (v5.0.1 = `ScrcpyProbe.VERSION`).
 - `ui/`: Compose `HomeActivity` (launcher), `LogActivity` (log view, upload, Test buttons), `NotificationFilterActivity`, `ClipboardActivity`; View-based `TrackpadActivity` (+ `SwipeNav`); `HomeRedirect` (upstream MainActivity → us).
 - Build: `workstation-connect.gradle` (version, BuildConfig `UPDATE_URL`/`LOGS_*`, rebrand overlay, manifest strips, source sets); `build-logic/` (included build, `workstation-connect.kdelog` plugin applied in `build.gradle.kts`). `res/xml/` FileProvider paths. Scripts `publish`, `upstream-check`.
 - Tests: `workstation-connect/test/` (same packages). Upstream hooks: list in WORKSTATION-CONNECT.md "Layout"; grep `workstation-connect` in `src/main/java` + `AndroidManifest.xml` (our block at the end).
@@ -41,7 +41,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 ## Data flow
 
 - Start: upstream `KdeConnect.onCreate` → helper process? stop : `WsConnect.init`. Helper process = `TetherControlService` only.
-- Laptop → phone: RFCOMM frame → `LinkService` reader → `command()` → `Tether.on/off` | `Links.dropLaptopLan` | `Tailscale.laptopSent` | `ScreenSession.request`.
+- Laptop → phone: RFCOMM frame → `LinkService` reader → `command()` → `Tether.on/off` | `Links.dropLaptopLan` | `Tailscale.laptopSent` | `ScreenSession.request` | `BluetoothRelease.request`.
 - Phone → laptop: any state change (Tether listener, battery, signal, Tailscale) → `pushState()` → 8-byte state frame to every client when it differs; also on accept and as ping reply.
 - Hotspot: `Tether.on` → worker → `ITetherControl.startHotspot` (helper, shell uid) → `TETHER_STATE_CHANGED` broadcast → `Tether.hotspotOn` → listeners → state frame.
 - Helper logs: helper buffers lines → app calls `takeLog` after every call / on `onLog` callbacks → AppLog tag `helper`.

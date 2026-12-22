@@ -2,6 +2,8 @@
 package com.rutger.workstationconnect
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
@@ -133,6 +135,22 @@ class TetherControlService : ITetherControl.Stub {
     override fun screenOpen(session: Int, key: ByteArray, callback: IScreenCallback): String = screen.open(session, key, callback)
     override fun screenClose(reason: String): String = screen.close(reason)
 
+    override fun btRelease(mac: String): String = runCatching {
+        val adapter = shell.getSystemService(BluetoothManager::class.java)?.adapter ?: return "FAIL no Bluetooth adapter"
+        val device = adapter.getRemoteDevice(mac)
+        if (!isConnected(device)) return "OK not-connected".also { log.d("btRelease $mac: not connected") }
+        val t0 = System.nanoTime()
+        val code = BluetoothDevice::class.java.getMethod("disconnect").invoke(device) as Int
+        if (code != BT_SUCCESS) return "FAIL disconnect returned $code".also { log.w("btRelease $mac: $it") }
+        val deadline = t0 + BT_RELEASE_TIMEOUT_MS * 1_000_000
+        while (isConnected(device) && System.nanoTime() < deadline) Thread.sleep(BT_POLL_MS)
+        if (isConnected(device)) "FAIL still connected after ${BT_RELEASE_TIMEOUT_MS / 1000}s".also { log.w("btRelease $mac: $it") }
+        else "OK released".also { log.i("btRelease $mac: released in ${ms(t0)} ms") }
+    }.getOrElse { log.e("btRelease $mac failed", it); "FAIL ${describe(it)}" }
+
+    private fun isConnected(device: BluetoothDevice): Boolean =
+        BluetoothDevice::class.java.getMethod("isConnected").invoke(device) as Boolean
+
     override fun destroy() {
         log.i("destroy: helper process exits")
         clipWatch?.stop("helper destroyed")
@@ -188,6 +206,9 @@ class TetherControlService : ITetherControl.Stub {
         const val SHELL = "com.android.shell"
         const val WIFI = 0 // TetheringManager.TETHERING_WIFI
         const val START_TIMEOUT_MS = 20_000L
+        const val BT_SUCCESS = 0 // BluetoothStatusCodes.SUCCESS
+        const val BT_RELEASE_TIMEOUT_MS = 4_000L
+        const val BT_POLL_MS = 100L
 
         val ERRORS = mapOf(
             0 to "NO_ERROR", 1 to "UNKNOWN_IFACE", 2 to "SERVICE_UNAVAIL", 3 to "UNSUPPORTED",
