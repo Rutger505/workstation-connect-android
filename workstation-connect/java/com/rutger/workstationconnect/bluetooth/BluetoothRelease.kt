@@ -20,7 +20,7 @@ object BluetoothRelease {
         val t0 = SystemClock.elapsedRealtime()
         val r = req.toInt() and 0xff
         val address = Proto.macString(mac)
-        log.i("release of $address requested by $laptop (req $r)")
+        log.d("release of $address requested by $laptop (req $r)")
         val helper = Tether.helper ?: run {
             log.w("release of $address req $r: no shizuku helper")
             return@execute send(Proto.btReleaseReply(req, Proto.BT_NO_HELPER))
