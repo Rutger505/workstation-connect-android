@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 object LogUpload {
     private const val HOST = "cdn.rutgerpronk.com"
-    private const val BUCKET = "wsconnect-logs"
+    private const val BUCKET = "workstation-connect-logs"
     private const val REGION = "us-east-1"
     private const val DEBOUNCE_MS = 5_000L
     private const val TIMEOUT_MS = 30_000
