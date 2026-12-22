@@ -29,5 +29,8 @@ interface ITetherControl {
     // Disconnects the Bluetooth device "AA:BB:CC:DD:EE:FF" from the phone (laptop wants to connect it).
     // "OK released" / "OK not-connected" / "FAIL <reason>". Blocks up to ~4 s.
     String btRelease(String mac) = 12;
+    // Starts connecting the bonded Bluetooth device "AA:BB:CC:DD:EE:FF" on all its profiles, doesn't wait for the
+    // result (profile broadcasts tell). "OK connecting" / "FAIL <reason>".
+    String btConnect(String mac) = 13;
     void destroy() = 16777114; // Shizuku's reserved destroy transaction
 }

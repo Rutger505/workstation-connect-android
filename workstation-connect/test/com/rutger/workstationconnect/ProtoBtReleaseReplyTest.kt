@@ -32,6 +32,11 @@ class ProtoBtReleaseReplyTest {
         assertEquals("bt-release", Proto.cmdName(Proto.CMD_BT_RELEASE))
     }
 
+    @Test fun releaseRequest() = assertArrayEquals(
+        byteArrayOf(0x83.toByte(), 7, 0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(), 0xDD.toByte(), 0xEE.toByte(), 0x0F),
+        Proto.btReleaseRequest(7, "AA:BB:CC:DD:EE:0F"),
+    )
+
     @Test fun macInWrittenOrder() {
         val mac = byteArrayOf(0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(), 0xDD.toByte(), 0xEE.toByte(), 0xFF.toByte())
         assertEquals("AA:BB:CC:DD:EE:FF", Proto.macString(mac))
