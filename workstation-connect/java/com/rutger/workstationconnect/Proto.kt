@@ -9,19 +9,21 @@ import java.util.UUID
  *
  * Framing, both directions: [len: u8][payload: len bytes]; len 0 = keepalive, ignored.
  * - laptop → phone: command byte first ([CMD_OFF], [CMD_ON], [CMD_NET_CHANGED], [CMD_PING]: 1 byte;
- *   [CMD_TAILSCALE_ADDR]: [6, a, b, c, d]; [CMD_SCREEN]: [7, req]); retired and unknown commands are ignored
+ *   [CMD_TAILSCALE_ADDR]: [6, a, b, c, d]; [CMD_SCREEN]: [7, req]; [CMD_BT_RELEASE]: [8, req, mac (6)]);
+ *   retired and unknown commands are ignored
  * - phone → laptop: 8 bytes state [flags, battery %, signal level 0-4 (255 unknown), [VERSION], a, b, c, d]
  *   (a.b.c.d = phone's Tailscale IPv4, network order, 0.0.0.0 = none; paused Tailscale app = none +
  *   [FLAG_TAILSCALE_PAUSED]), sent right after accept, on every
  *   change and as the reply to [CMD_PING]
  * - phone → laptop typed frames: first byte has bit [MSG_TYPED] set (never a state flag), type = byte & 127.
- *   [MSG_SCREEN_REPLY] answers [CMD_SCREEN] on that link only ([screenReply]).
+ *   [MSG_SCREEN_REPLY] answers [CMD_SCREEN] on that link only ([screenReply]), [MSG_BT_RELEASE_REPLY] answers
+ *   [CMD_BT_RELEASE] ([btReleaseReply]).
  */
 object Proto {
     /** RFCOMM service record UUID; the laptop finds the channel via SDP. */
     val SERVICE: UUID = UUID.fromString("6f2b0010-3c1d-4e8a-9f41-7a5d2c9e0b10")
 
-    const val VERSION: Byte = 8
+    const val VERSION: Byte = 9
 
     const val CMD_OFF: Byte = 0     // stop the hotspot
     const val CMD_ON: Byte = 1      // start the hotspot
@@ -29,6 +31,7 @@ object Proto {
     const val CMD_PING: Byte = 5    // reply with a state frame
     const val CMD_TAILSCALE_ADDR: Byte = 6 // + 4 bytes: laptop's Tailscale IPv4, 0.0.0.0 = none (v6)
     const val CMD_SCREEN: Byte = 7 // + req id: open a screen session (Shizuku helper listener), reply [MSG_SCREEN_REPLY] (v8)
+    const val CMD_BT_RELEASE: Byte = 8 // + req id + 6-byte MAC: disconnect that Bluetooth device from the phone, reply [MSG_BT_RELEASE_REPLY] (v9)
     // Retired in v4 (Bluetooth tethering removed): no-op when received, never reuse.
     const val CMD_RETIRED_BT_OFF: Byte = 2
     const val CMD_RETIRED_ON_BT: Byte = 4
@@ -47,6 +50,12 @@ object Proto {
     const val SCREEN_NO_HELPER = 1
     const val SCREEN_FAILED = 2
     const val SCREEN_MAX_ADDRS = 8
+    const val MSG_BT_RELEASE_REPLY = 0x82
+    const val BT_RELEASED = 0
+    const val BT_NO_HELPER = 1
+    const val BT_FAILED = 2
+    const val BT_NOT_CONNECTED = 3
+    const val BT_REASON_MAX_BYTES = 200
 
     /**
      * [MSG_SCREEN_REPLY, req, status, port (u16), session (u32), key (32), n, n × IPv4], all big-endian;
@@ -62,6 +71,22 @@ object Proto {
         return b.array()
     }
 
+    /**
+     * [MSG_BT_RELEASE_REPLY, req, status]; only [BT_FAILED] adds the UTF-8 [reason], cut to at most
+     * [BT_REASON_MAX_BYTES] bytes without splitting a character.
+     */
+    fun btReleaseReply(req: Byte, status: Int, reason: String = ""): ByteArray {
+        val head = byteArrayOf(MSG_BT_RELEASE_REPLY.toByte(), req, status.toByte())
+        if (status != BT_FAILED) return head
+        val utf8 = reason.toByteArray(Charsets.UTF_8)
+        var end = minOf(utf8.size, BT_REASON_MAX_BYTES)
+        if (end < utf8.size) while (end > 0 && utf8[end].toInt() and 0xc0 == 0x80) end--
+        return head + utf8.copyOf(end)
+    }
+
+    /** 6 bytes in written order → "AA:BB:CC:DD:EE:FF". */
+    fun macString(mac: ByteArray): String = mac.joinToString(":") { "%02X".format(it) }
+
     /** Command byte → name, for logs. */
     fun cmdName(cmd: Byte): String = when (cmd) {
         CMD_OFF -> "off"
@@ -70,6 +95,7 @@ object Proto {
         CMD_PING -> "ping"
         CMD_TAILSCALE_ADDR -> "tailscale-addr"
         CMD_SCREEN -> "screen"
+        CMD_BT_RELEASE -> "bt-release"
         CMD_RETIRED_BT_OFF, CMD_RETIRED_ON_BT -> "retired($cmd)"
         else -> "unknown($cmd)"
     }

@@ -48,8 +48,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
 
 ## Link (LinkService)
 
-- Wire protocol (v7, classic Bluetooth RFCOMM): single source in the laptop repo README
-  ([Protocol v7](https://github.com/Rutger505/workstation-connect#how-it-works)); constants in `workstation-connect/.../Proto.kt`, keep in sync with the laptop's `proto.rs`
+- Wire protocol (v9, classic Bluetooth RFCOMM): single source in the laptop repo README
+  ([Protocol v9](https://github.com/Rutger505/workstation-connect#how-it-works)); constants in `workstation-connect/.../Proto.kt`, keep in sync with the laptop's `proto.rs`
 - `LinkService` = RFCOMM server (`listenUsingRfcommWithServiceRecord`, secure: bonded + encrypted only); the laptop pages the phone, no advertising
 - Multiple clients (laptop + desktop): one reader thread + one writer per socket, an I/O error closes only that client.
   Accept failure while Bluetooth is on → server reopened with backoff (2 s doubling to 60 s)
@@ -177,6 +177,17 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2
 - Listener = `ServerSocket(0)` on all interfaces in the helper (shell uid has inet), only from cmd 7 until the session ends (30 s without an authenticated control connection, 5 failed auths, control EOF/STOP, server exit, any stream error, new request, app death)
 - App uid can't `connectto` shell's abstract sockets (SELinux): the helper relays. Jar comes from the laptop (`/data/local/tmp/workstation-connect-scrcpy-<session>.jar`, deleted at end): versions always match
 - Needs the Shizuku helper: wireless debugging once per boot (Pitfalls). AppLog tag `screen`; never key/nonces/content
+
+## Bluetooth release (Shizuku)
+
+- Laptop connects a Bluetooth device (speaker, headset) the phone may hold → protocol v9 cmd 8 `[8, req, mac]` first, so the
+  device is free for the laptop. Reply 130 `[130, req, status]`: 0 released, 1 no Shizuku helper, 2 failed (+ UTF-8 reason,
+  ≤ 200 bytes), 3 not connected on the phone
+- App: `bluetooth/BluetoothRelease.kt` (cmd 8 from `LinkService`, own worker thread). Helper: `TetherControlService.btRelease`
+  (AIDL 12): `BluetoothDevice.isConnected()`/`disconnect()` (@SystemApi, reflection; shell uid holds BLUETOOTH_CONNECT +
+  BLUETOOTH_PRIVILEGED), then polls `isConnected` every 100 ms up to 4 s
+- Disconnect only: the phone stays bonded and may reconnect the device later (e.g. when it powers on again)
+- Needs the Shizuku helper: wireless debugging once per boot (Pitfalls). AppLog tag `btrelease` (MAC is logged, not secret)
 
 ## scrcpy spike (branch scrcpy-spike, feasibility only)
 
