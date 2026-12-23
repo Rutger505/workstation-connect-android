@@ -100,7 +100,7 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
   content URI (`${applicationId}.clipboard`); newest 5 kept. Not in the text history
 - Phone → laptop images (ClipSend.kt, #10): URI-only non-text clip, via `onClipboardChanged` (foreground listener and
   ClipWatch reads alike) → same packet (`filename` `<ms>.<ext>`, image payload); kdeconnectd (`receivePacket`) saves it
-  in a temp dir, puts the file URL on its clipboard. PNG/JPEG/GIF/WebP/BMP/HEIC/HEIF/AVIF only, cap 16 MB, sensitive +
+  in a temp dir, puts the file URL on its clipboard. PNG/JPEG/GIF/WebP/BMP/HEIC/HEIF/AVIF only, cap 128 MB (16 MB over Bluetooth), same photo copied again = sent again (clip timestamp), sensitive +
   own `ClipFileProvider` clips skipped; copied to `cache/clipboard-out/` first (exact size, deleted after send).
   Other file clips: skipped, never sent as URI text
 
