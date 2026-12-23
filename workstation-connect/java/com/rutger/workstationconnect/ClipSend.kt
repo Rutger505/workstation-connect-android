@@ -38,6 +38,24 @@ object ClipSend {
     @JvmStatic
     fun isFileClipText(text: String?): Boolean = text != null && text == fileClipText
 
+    /** [ClipDescription.getTimestamp] of the last file clip handled: one copy arrives twice (listener + floating read). */
+    private var lastCopyAt = 0L
+
+    /** The same photo copied again has the same URI but a newer timestamp. Main thread. */
+    @JvmStatic
+    fun isCopiedAgain(context: Context, clip: ClipData): Boolean {
+        val item = clip.getItemAt(0) ?: return false
+        if (!ClipSendLogic.isFileClip(item.text != null, item.uri != null, mimes(clip))) return false
+        if (item.uri.authority == "${context.packageName}.clipboard") return false
+        return clip.description.timestamp != lastCopyAt
+    }
+
+    @JvmStatic
+    fun readFailed(e: Exception) = log.w("reading the clipboard failed", e)
+
+    private fun mimes(clip: ClipData): List<String> =
+        clip.description?.let { d -> (0 until d.mimeTypeCount).map { d.getMimeType(it) } } ?: emptyList()
+
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "workstation-connect-clipsend").apply { isDaemon = true } }
 
     /**
@@ -48,10 +66,10 @@ object ClipSend {
     fun fromPhone(context: Context, clip: ClipData): Boolean {
         val item = clip.getItemAt(0) ?: return false
         val uri = item.uri
-        val description = clip.description
-        val mimes = (0 until (description?.mimeTypeCount ?: 0)).map { description.getMimeType(it) }
+        val mimes = mimes(clip)
         if (!ClipSendLogic.isFileClip(item.text != null, uri != null, mimes)) return false
         uri!!
+        lastCopyAt = clip.description.timestamp
         markFileClip(item.coerceToText(context).toString())
         val app = context.applicationContext
         if (uri.authority == "${app.packageName}.clipboard") {
@@ -78,11 +96,13 @@ object ClipSend {
             described.firstOrNull { !it.startsWith("text/") }
         }
         val reported = querySize(app, uri)
-        val ext = when (val d = ClipSendLogic.decide(mime, reported)) {
+        val devices = targets()
+        val max = ClipSendLogic.maxBytes(devices.map { Links.via(it) })
+        log.d("image clip: reading ($mime, $reported bytes, limit $max)")
+        val ext = when (val d = ClipSendLogic.decide(mime, reported, max)) {
             is ClipSendLogic.Decision.Skip -> { log.d("image clip skipped: ${d.reason} ($mime, $reported bytes)"); return }
             is ClipSendLogic.Decision.Send -> d.ext
         }
-        val devices = targets()
         if (devices.isEmpty()) {
             log.d("image clip skipped: no reachable device with clipboard file support ($mime)")
             return
@@ -94,9 +114,9 @@ object ClipSend {
         val size = try {
             if (!root.mkdirs() && !root.isDirectory) throw IllegalStateException("mkdirs failed")
             val input = app.contentResolver.openInputStream(uri) ?: throw IllegalStateException("openInputStream returned null")
-            input.use { inp -> file.outputStream().buffered().use { out -> copyCapped(inp, out) } }
+            input.use { inp -> file.outputStream().buffered().use { out -> copyCapped(inp, out, max) } }
         } catch (e: TooBig) {
-            log.d("image clip skipped: too big while reading (> ${ClipSendLogic.MAX_BYTES} bytes, $mime)")
+            log.d("image clip skipped: too big while reading (> $max bytes, $mime)")
             file.delete()
             return
         } catch (e: SecurityException) {
@@ -164,14 +184,14 @@ object ClipSend {
 
     private class TooBig : Exception()
 
-    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream): Long {
+    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream, max: Long): Long {
         val buf = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
             val n = input.read(buf)
             if (n < 0) return total
             total += n
-            if (total > ClipSendLogic.MAX_BYTES) throw TooBig()
+            if (total > max) throw TooBig()
             out.write(buf, 0, n)
         }
     }
@@ -188,8 +208,13 @@ object ClipSend {
 }
 
 object ClipSendLogic {
-    /** Cap so a huge image doesn't block the link for long. kdeconnectd accepts up to 50 MB by default. */
-    const val MAX_BYTES = 16L * 1024 * 1024
+    /** Camera originals are 20-60 MB. kdeconnectd has no limit on what it receives. */
+    const val MAX_BYTES = 128L * 1024 * 1024
+    /** Bluetooth is slow and carries the control link too. */
+    const val MAX_BYTES_BLUETOOTH = 16L * 1024 * 1024
+
+    fun maxBytes(links: List<Links.Via?>): Long =
+        if (links.any { it == Links.Via.BLUETOOTH }) MAX_BYTES_BLUETOOTH else MAX_BYTES
 
     sealed class Decision {
         data class Send(val ext: String) : Decision()

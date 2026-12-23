@@ -63,7 +63,9 @@ class ClipboardListener {
             val content = item.coerceToText(context).toString()
             val contentType = detectContentType(clip)
 
-            if (content == currentContent && contentType == currentContentType) {
+            if (content == currentContent && contentType == currentContentType &&
+                !com.rutger.workstationconnect.ClipSend.isCopiedAgain(context, clip) // workstation-connect: same photo copied again
+            ) {
                 return
             }
             updateTimestamp = System.currentTimeMillis()
@@ -74,8 +76,9 @@ class ClipboardListener {
             for (observer in observers) {
                 observer.clipboardChanged(content, contentType)
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             //Probably clipboard was not text
+            com.rutger.workstationconnect.ClipSend.readFailed(e) // workstation-connect
         }
     }
 

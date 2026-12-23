@@ -29,6 +29,14 @@ class ClipSendLogicTest {
     }
 
     @Test
+    fun limitsBluetoothMore() {
+        assertEquals(ClipSendLogic.MAX_BYTES, ClipSendLogic.maxBytes(listOf(Links.Via.WIFI)))
+        assertEquals(ClipSendLogic.MAX_BYTES_BLUETOOTH, ClipSendLogic.maxBytes(listOf(Links.Via.WIFI, Links.Via.BLUETOOTH)))
+        assertEquals(Decision.Send("jpg"), ClipSendLogic.decide("image/jpeg", 56_000_000, ClipSendLogic.MAX_BYTES))
+        assertEquals(Decision.Skip("too big"), ClipSendLogic.decide("image/jpeg", 56_000_000, ClipSendLogic.MAX_BYTES_BLUETOOTH))
+    }
+
+    @Test
     fun decides() {
         assertEquals(Decision.Send("png"), ClipSendLogic.decide("image/png", 1000))
         assertEquals(Decision.Send("jpg"), ClipSendLogic.decide("image/jpeg", -1))
