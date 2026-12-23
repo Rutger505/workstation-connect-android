@@ -18,7 +18,6 @@ DRY_RUN=1 workstation-connect/publish
 
 - Single-module project (root `build.gradle.kts` is the app): no `:app:` prefix.
 - Version needs full git history (no shallow clone): `v<n>`, n = first-parent commits since `wsVersionBase` (`workstation-connect.gradle`), versionCode 10000 + n. Never move the base or lower the offset.
-- On the zeroclaw VM Gradle only via buildq (`emu workstation-connect build`, or `buildq run -- ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx2g …`; gradle.properties asks 4 GB). Cold build ~7 min.
 
 ## Map
 
@@ -77,7 +76,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 ## Testing
 
 - JVM tests only for pure `*Logic`/`ScreenWire`/`SigV4`; Android glue is checked on a device. Upstream's `src/test` stubs `android.util.Log` and `SystemClock`.
-- Emulator: `emu workstation-connect up|build|install|launch|…|down` (buildq skill; AVD `Shared_API35` shared with another app: never wipe/recreate). Runs as `adb root`: `am start` of non-exported screens, fake tethering via `am broadcast -a android.net.conn.TETHER_STATE_CHANGED --esal tetherArray wlan1` (`rndis0` = idle). Update test: WORKSTATION-CONNECT.md "Updates".
+- Emulator, as `adb root`: `am start` of non-exported screens, fake tethering via `am broadcast -a android.net.conn.TETHER_STATE_CHANGED --esal tetherArray wlan1` (`rndis0` = idle). Update test: WORKSTATION-CONNECT.md "Updates".
 - No Bluetooth link, Shizuku or real hotspot on the emulator: hardware flows (laptop link, hotspot, trackpad) are Rutger's. Check uploaded logs (`mcli ls/cat rcdn/workstation-connect-logs/phone/…`) before asking him.
 - adb can't do multi-finger: 3-finger test by writing the pref, swipe via `SwipeNavTest`.
 
