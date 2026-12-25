@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Self-update from the CDN (`update.json` written by workstation-connect/publish; version.json is the retired channel of the old com.rutger.workstationconnect app):
+ * Self-update from GitHub Releases (`update.json`, written by workstation-connect/publish; its apk is a URL, absolute or relative to the manifest):
  * - Check: app start, every Home resume (throttled, [UpdateLogic.resumeDecision]), Home refresh (pull/version tap), every 10 min from LinkService, [UpdateWorker]
  *   every 15 min as backup (any network).
  * - Download + sha256 verify, then install right away via a PackageInstaller session (Rutger: no waiting,
@@ -303,7 +303,7 @@ object Updater {
         return (owner == null || owner == app.packageName).also { if (!it) log.d("not silent: update owner is $owner") }
     }
 
-    private fun open(path: String) = (URL("$baseUrl/$path").openConnection() as HttpURLConnection).apply {
+    private fun open(path: String) = (URL(URL("$baseUrl/"), path).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
         readTimeout = 60_000
         setRequestProperty("Cache-Control", "no-cache")

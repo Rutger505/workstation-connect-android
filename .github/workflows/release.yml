@@ -1,0 +1,51 @@
+name: Release
+
+# Every release is an update on the phone: only for changes that end up in the app.
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - "!src/test/**"
+      - workstation-connect/**
+      - "!workstation-connect/test/**"
+      - "!workstation-connect/publish"
+      - "!workstation-connect/upstream-check"
+      - gradle/**
+      - "*.kts"
+      - gradle.properties
+      - proguard-rules.pro
+      - debug.keystore
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the version is a commit count
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Log upload key
+        env:
+          LOGS_ENV: ${{ secrets.WORKSTATION_CONNECT_LOGS_ENV_FILE }}
+        run: |
+          printf '%s\n' "${LOGS_ENV:?secret missing}" >"$RUNNER_TEMP/logs.env"
+          echo "WORKSTATION_CONNECT_LOGS_ENV=$RUNNER_TEMP/logs.env" >>"$GITHUB_ENV"
+      - run: ./gradlew testDebugUnitTest assembleDebug
+      - run: workstation-connect/publish build/outputs/apk/debug/kdeconnect-android-debug.apk

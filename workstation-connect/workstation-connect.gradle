@@ -32,7 +32,7 @@ def dirty = providers.exec {
     commandLine 'git', 'status', '--porcelain'
     ignoreExitValue = true
 }.standardOutput.asText.map { !it.trim().isEmpty() }
-def defaultUpdateUrl = 'https://cdn.rutgerpronk.com/artifacts/workstation-connect/'
+def defaultUpdateUrl = 'https://github.com/Rutger505/workstation-connect-android/releases/latest/download/'
 def updateUrl = providers.environmentVariable('WORKSTATION_CONNECT_UPDATE_URL').orElse('')
 
 // Write-only S3 key for the log upload (LogUpload.kt). Never in git (public repo): read at build time from
