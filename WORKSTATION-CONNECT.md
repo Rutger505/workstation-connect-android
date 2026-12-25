@@ -165,9 +165,9 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 - v37 and older look at `https://cdn.rutgerpronk.com/artifacts/workstation-connect/update.json`, which stays at the first GitHub
   release. `version.json` there = retired channel of the old `com.rutger.wsconnect` app: never write it.
 
-Emulator test (`emu workstation-connect`, AVD `Shared_API35`, shared with another app: never wipe/recreate; port 5590): build A and B (B = one commit later, e.g. a temporary empty
-commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2:8765/`; serve B as
-`workstation-connect-<code>.apk` + `update.json` with `python3 -m http.server 8765 --bind 127.0.0.1`; install A,
+Device test (`emu workstation-connect`, redroid container, host = docker bridge `172.17.0.1`): build A and B (B = one commit later, e.g. a temporary empty
+commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://172.17.0.1:8765/`; serve B as
+`workstation-connect-<code>.apk` + `update.json` with `python3 -m http.server 8765 --bind 172.17.0.1`; install A,
 `appops set com.rutger.workstationconnect REQUEST_INSTALL_PACKAGES allow`, enable the link → B installs right away,
 `dumpsys activity services com.rutger.workstationconnect` shows LinkService. Fake tethering (as `adb root`):
 `am broadcast -a android.net.conn.TETHER_STATE_CHANGED --esal tetherArray wlan1` (`rndis0` = idle again).
