@@ -144,7 +144,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   every 10 min from `LinkService` (Handler tick) and every 15 min via WorkManager (backup, also with the link off;
   any network incl. mobile data); downloads, verifies sha256 and installs right away via a PackageInstaller
   session: no waiting for tethering, the app being on screen or install constraints (Rutger's wish). Base URL:
-  `BuildConfig.UPDATE_URL` = `https://cdn.rutgerpronk.com/artifacts/workstation-connect/`,
+  `BuildConfig.UPDATE_URL` = `https://github.com/Rutger505/workstation-connect-android/releases/latest/download/`,
   `WORKSTATION_CONNECT_UPDATE_URL=<url>` at build time overrides it (adds `-local` to versionName). Uncommitted changes add `-dirty`.
 - Silent = self-update (`UPDATE_PACKAGES_WITHOUT_USER_ACTION` + `USER_ACTION_NOT_REQUIRED`), also right after an
   adb/browser install, as long as "install unknown apps" is granted. Otherwise: Home card + notification, tap.
@@ -158,10 +158,13 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   Install failed/needs a tap → flag cleared.
 - After an update `BootReceiver` (MY_PACKAGE_REPLACED) restarts LinkService: the start from `Application.onCreate`
   is refused there (background FGS start), the broadcast is exempt. Shizuku helper rebinds via `Tether.init`.
-- Publish (Rocky may run it): `workstation-connect/publish [apk]` uploads `workstation-connect-<versionCode>.apk`, server-side copies it
-  to `workstation-connect.apk` (no second upload), then `update.json`; verifies each, keeps 3 versioned APKs.
-  `version.json` there = retired channel of the old `com.rutger.wsconnect` app (renamed id): never write it.
-  Refuses `-dirty`/`-local` and non-newer versionCodes. `DRY_RUN=1`: checks only, prints the mcli commands.
+- Release: every push to main that changes the app (paths in `.github/workflows/release.yml`; not docs, tests or scripts) runs the
+  unit tests, builds the debug APK and runs `workstation-connect/publish`: GitHub release `v<n>` with `workstation-connect.apk` +
+  `update.json`. A newer push cancels a running build, a red one publishes nothing. By hand: `gh workflow run release.yml`.
+  Log upload key: repo secret `WORKSTATION_CONNECT_LOGS_ENV_FILE`.
+- Manual install: <https://github.com/Rutger505/workstation-connect-android/releases/latest/download/workstation-connect.apk>.
+- v37 and older look at `https://cdn.rutgerpronk.com/artifacts/workstation-connect/update.json`, which stays at the first GitHub
+  release. `version.json` there = retired channel of the old `com.rutger.wsconnect` app: never write it.
 
 Emulator test (`emu workstation-connect`, AVD `Shared_API35`, shared with another app: never wipe/recreate; port 5590): build A and B (B = one commit later, e.g. a temporary empty
 commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2:8765/`; serve B as

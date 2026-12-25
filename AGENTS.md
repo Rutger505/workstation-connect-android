@@ -13,7 +13,7 @@ export ANDROID_HOME=~/.local/share/android-sdk JAVA_HOME=/usr/lib/jvm/java-17-op
 ./gradlew -q testDebugUnitTest --tests 'com.rutger.workstationconnect.TailscaleLogicTest' # one class (or .method)
 ./gradlew -q lintDebug              # abortOnError off; CI (.gitlab-ci.yml, upstream's) runs assembleDebug lintDebug testDebugUnitTest
 workstation-connect/upstream-check  # merged vs latest upstream tag, exit 1 = behind
-DRY_RUN=1 workstation-connect/publish
+DRY_RUN=1 workstation-connect/publish build/outputs/apk/debug/kdeconnect-android-debug.apk   # its checks; CI does the real one
 ```
 
 - Single-module project (root `build.gradle.kts` is the app): no `:app:` prefix.
@@ -56,8 +56,8 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - **Warning notification**: next free ID (1 status, 7702 Shizuku, 7703 BatterySaver, 7704 Tailscale, 7705 Updater: keep the list in `Updater.kt` current), channel `highpriority`, not ongoing (so NotificationsPlugin forwards it to the laptop), alert once per step, clear on recovery; thresholds/decisions in a `*Logic` with tests.
 - **New feature in general**: Android glue in `Foo.kt`, decisions in pure `FooLogic` (JVM test in `test/`), started from `WorkstationConnect.init` or `LinkService`, AppLog tag, WORKSTATION-CONNECT.md section, issue number `(#N)` in commit subjects.
 - **Trackpad gesture/button**: `TrackpadActivity` (+ pure helper like `SwipeNav`, tested with synthetic events in `SwipeNavTest`); input goes out as upstream mousepad packets (`specialKey` from `KeyListenerView.SpecialKeysMap`).
-- **Upstream merge**: branch `upstream-vX.Y.Z`, `git merge vX.Y.Z`, conflicts only in hooked files (modify/delete on dropped receivers: `git rm` again) → recheck reflection fields, `KeyListenerView` routing, `mpris_keepwatching_key`, mirrored `sendNotification`, new upstream `Log` calls for `KdeLogFilter` → build + tests → PR, merge (never squash), publish.
-- **Release**: merge to main, push, `DRY_RUN=1 workstation-connect/publish`, then for real (clean pushed main only).
+- **Upstream merge**: branch `upstream-vX.Y.Z`, `git merge vX.Y.Z`, conflicts only in hooked files (modify/delete on dropped receivers: `git rm` again) → recheck reflection fields, `KeyListenerView` routing, `mpris_keepwatching_key`, mirrored `sendNotification`, new upstream `Log` calls for `KdeLogFilter` → build + tests → PR, merge (never squash).
+- **Release**: merge to main + push; CI releases it (WORKSTATION-CONNECT.md "Updates"). A new build input outside the listed paths → add it to `.github/workflows/release.yml`.
 
 ## Rules
 
@@ -65,8 +65,8 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - Our code only in `workstation-connect/` + the marked upstream hooks listed in WORKSTATION-CONNECT.md. Keep own changes in few separate files/commits so upstream merges stay cheap.
 - Never edit upstream strings: "Workstation Connect" rebrand happens at build time in `workstation-connect.gradle`. apply-from scripts can't see AGP classes: load them reflectively; classes implementing AGP API go in `workstation-connect/build-logic` (Gradle 9 rejects them from other classloaders).
 - Unwanted upstream code (mouse/keyboard receivers): delete, never exclude; KSP's plugin index ignores source-set excludes.
-- App id `com.rutger.workstationconnect` (was `com.rutger.wsconnect`: different app to Android), version `v<n>`, ship the **debug** build (upstream `debug.keystore`, so updates install over each other). Build of a dirty tree = `-dirty`, `WORKSTATION_CONNECT_UPDATE_URL` = `-local`: publish refuses both, commit first.
-- Publish only via `workstation-connect/publish` on a clean, pushed main (`DRY_RUN=1` to check). Never copy the APK to the CDN by hand: installed apps auto-update from `update.json` (`version.json` = retired channel of the old app id: never write it).
+- App id `com.rutger.workstationconnect` (was `com.rutger.wsconnect`: different app to Android), version `v<n>`, ship the **debug** build (upstream `debug.keystore`, so updates install over each other). Build of a dirty tree = `-dirty`, `WORKSTATION_CONNECT_UPDATE_URL` = `-local`: publish refuses both.
+- **Every push to main that changes the app is a release and an update on Rutger's phone**: merge only checked builds, then check that the release run is green.
 - Logs key never in git (public repo): read at build time from `~/.config/workstation-connect-logs/env`.
 - **Logging**: every change ships with AppLog lines (`AppLog.tag(...)`, never `android.util.Log` in our code): state changes/lifecycle `i`, decisions/skips + frames `d`, failures `w`/`e` with context + throwable (no silent `runCatching`), changes not repeats in loops. Every `i`/`w`/`e` makes the periodic upload run: routine lines are `d`. Never secrets or content (clipboard/notification text, keys, signed URLs).
 - **Contracts with the laptop repo** change together: protocol (README + `proto.rs` + `Proto.kt`), screen wire format (README test vector + `screenwire.rs` + `ScreenWire.kt`), log upload (`logs.rs`/`sigv4.rs` + `logs/`).
