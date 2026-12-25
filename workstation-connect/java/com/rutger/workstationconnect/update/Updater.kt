@@ -35,8 +35,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Self-update from GitHub Releases (`update.json`, written by workstation-connect/publish; its apk is a URL, absolute or relative to the manifest):
- * - Check: app start, every Home resume (throttled, [UpdateLogic.resumeDecision]), Home refresh (pull/version tap), every 10 min from LinkService, [UpdateWorker]
- *   every 15 min as backup (any network).
+ * - Check: app start, every Home resume (throttled, [UpdateLogic.resumeDecision]), Home refresh (pull/version tap), [UpdateWorker]
+ *   every 2 h (any network).
  * - Download + sha256 verify, then install right away via a PackageInstaller session (Rutger: no waiting,
  *   also not for tethering or the app being on screen). The install kills the process: the hotspot is
  *   saved first ([Tether.saveForUpdate]) and restored by the new process, logs are uploaded first.
@@ -67,7 +67,7 @@ object Updater {
         data class Failed(val message: String, val release: Release?) : Status
     }
 
-    private const val WORKER_INTERVAL_MIN = 15L // WorkManager minimum; LinkService checks every 10 min
+    private const val CHECK_INTERVAL_HOURS = 2L
     /** A silent install of a version that failed is retried by the periodic check after this. */
     private const val RETRY_FAILED_MS = 60 * 60_000L
     private const val NOTIFICATION_ID = 7705 // 7702 Shizuku, 7703 BatterySaver, 7704 Tailscale, status notification 1
@@ -96,22 +96,17 @@ object Updater {
     fun init(context: Application) {
         app = context
         logVersionChange()
-        log.d("init: periodic worker every $WORKER_INTERVAL_MIN min, checking now")
+        log.d("init: periodic worker every $CHECK_INTERVAL_HOURS h, checking now")
         val workManager = WorkManager.getInstance(app)
         PrefsMigration.cancelOldWork(workManager)
         workManager.enqueueUniquePeriodicWork(
             UpdateWorker.NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<UpdateWorker>(WORKER_INTERVAL_MIN, TimeUnit.MINUTES)
+            PeriodicWorkRequestBuilder<UpdateWorker>(CHECK_INTERVAL_HOURS, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build(),
         )
         worker.execute { check("start") }
-    }
-
-    /** LinkService's 10-min tick. */
-    fun checkAsync() {
-        if (::app.isInitialized) worker.execute { check("tick") } else log.d("tick check skipped: not initialised")
     }
 
     /** Home resumed: fresh check every time (Home shows the outcome), unless one runs or just finished. */
@@ -152,7 +147,7 @@ object Updater {
             fetchRelease()
         } catch (e: Exception) {
             val msg = "controle: ${e.javaClass.simpleName}: ${e.message}"
-            // Every 10 min while offline: log only a new error (each I/W/E line makes the periodic log upload run).
+            // Repeated checks while offline: log only a new error (each I/W/E line makes the periodic log upload run).
             if ((busy as? Status.Failed)?.message != msg) log.w("check ($trigger) failed", e)
             else log.d("check ($trigger) failed again: ${e.javaClass.simpleName}")
             status = Status.Failed(msg, null)
@@ -178,7 +173,7 @@ object Updater {
         }
         prefs().edit().putString("pending", release.json()).apply()
         val silent = canInstallSilently()
-        // Checks run every 10 min: repeat nothing for a release that already waits for a tap or just failed.
+        // Repeated checks: do nothing for a release that already waits for a tap or just failed.
         if (!silent && busy is Status.NeedsTap && busy.release == release) {
             log.d("${release.label} still waits for a tap: nothing to do")
             status = busy

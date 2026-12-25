@@ -9,8 +9,8 @@ import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
 
 /**
- * Backup for LinkService's 10-min tick (15 min, WorkManager's minimum; any network incl. mobile data),
- * also while the link is off. Update check + periodic log upload. Its line is debug: debug lines alone
+ * Every 2 h on any network incl. mobile data, also while the link is off: update check + periodic log
+ * upload (LinkService's 10-min tick uploads while the link is on). Its line is debug: debug lines alone
  * don't make the periodic log upload run; Updater logs what matters itself.
  */
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {

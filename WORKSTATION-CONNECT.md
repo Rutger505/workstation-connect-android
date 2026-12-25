@@ -141,14 +141,13 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 - `workstation-connect/java/.../update/Updater.kt`: checks `update.json` at app start, on every Home resume (skipped while one runs or <15 s after the last;
   header shows `v<n> · controleren…/nieuwste versie/v<m> beschikbaar/controle mislukt`), on Home pull-to-refresh or a tap on that
   version line (no throttle, waits for a running check; also refreshes connections, spinner until done, max 10 s),
-  every 10 min from `LinkService` (Handler tick) and every 15 min via WorkManager (backup, also with the link off;
-  any network incl. mobile data); downloads, verifies sha256 and installs right away via a PackageInstaller
+  every 2 h via WorkManager (also with the link off; any network incl. mobile data); downloads, verifies sha256 and installs right away via a PackageInstaller
   session: no waiting for tethering, the app being on screen or install constraints (Rutger's wish). Base URL:
   `BuildConfig.UPDATE_URL` = `https://github.com/Rutger505/workstation-connect-android/releases/latest/download/`,
   `WORKSTATION_CONNECT_UPDATE_URL=<url>` at build time overrides it (adds `-local` to versionName). Uncommitted changes add `-dirty`.
 - Silent = self-update (`UPDATE_PACKAGES_WITHOUT_USER_ACTION` + `USER_ACTION_NOT_REQUIRED`), also right after an
   adb/browser install, as long as "install unknown apps" is granted. Otherwise: Home card + notification, tap.
-  A failed silent install of a version is retried after 1 h. Checks every 10 min log only new errors (every
+  A failed silent install of a version is retried after 1 h. Repeated checks log only new errors (every
   info/warn/error line makes the periodic log upload run; "up to date" and repeats are debug).
 - **Hotspot across the update** (the install kills the process): before the commit `Tether.saveForUpdate` stores
   "wanted" with a timestamp (prefs `workstation-connect-tether`), then the log is uploaded (reason `update`). The new process
@@ -232,7 +231,7 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://10.0.2.2
   gone after rotation/clear → whole file), newest ~1 MB.
 - Reasons: `start` (process start, so also after an update), `link-connect`/`link-lost` (RFCOMM), `hotspot-on`/
   `hotspot-fail`, `update` (blocking right before the install commit; install failed), `crash` (uncaught exception
-  handler writes the trace to AppLog synchronously, uploaded on the next start), `periodic` (10 min tick / worker,
+  handler writes the trace to AppLog synchronously, uploaded on the next start), `periodic` (10 min `LinkService` tick / 2 h worker,
   only with new info/warn/error lines; debug and `upload`-tag lines don't count), `manual` (LogActivity "Logs uploaden", status as extra).
   Triggers within 5 s = one upload; failure keeps the marker, reasons retried with the next trigger.
 - **Key never in git** (public repo): write-only key read at build time by `workstation-connect.gradle` from
