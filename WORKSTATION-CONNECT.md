@@ -231,9 +231,15 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://172.17.0
   gone after rotation/clear → whole file), newest ~1 MB.
 - Reasons: `start` (process start, so also after an update), `link-connect`/`link-lost` (RFCOMM), `hotspot-on`/
   `hotspot-fail`, `update` (blocking right before the install commit; install failed), `crash` (uncaught exception
-  handler writes the trace to AppLog synchronously, uploaded on the next start), `periodic` (10 min `LinkService` tick / 2 h worker,
-  only with new info/warn/error lines; debug and `upload`-tag lines don't count), `manual` (LogActivity "Logs uploaden", status as extra).
-  Triggers within 5 s = one upload; failure keeps the marker, reasons retried with the next trigger.
+  handler writes the trace to AppLog synchronously, uploaded on the next start), `warn` (every W/E line AppLog appends: ours,
+  the helper's, `kde/` only at E; not `upload`-tag lines, else a failed upload causes the next one: `LogUploadLogic.triggersUpload`),
+  `periodic` (30 min `LinkService` upload tick / 2 h worker, only with new info/warn/error lines; debug and `upload`-tag lines
+  don't count), `manual` (LogActivity "Logs uploaden", status as extra).
+- Limits (`LogUploadLogic.delay`, same as Fastify and the laptop): triggers within 5 s = one upload, then min 5 min between
+  counted attempts, failed ones too (crash excepted; prefs `last_attempt`), max 12 successful uploads per rolling 24 h
+  (prefs `recent`; failed attempts don't count: offline they would use up the day); still limited when the timer
+  fires → it waits again. `periodic` has its own clock and doesn't count; `uploadNow` (manual, before an update install,
+  scrcpy spike) goes out right away, no limits. Failure keeps the marker, reasons retried with the next trigger.
 - **Key never in git** (public repo): write-only key read at build time by `workstation-connect.gradle` from
   `~/.config/workstation-connect-logs/env` (`WORKSTATION_CONNECT_LOGS_ACCESS_KEY=…`, `WORKSTATION_CONNECT_LOGS_SECRET_KEY=…`; `WORKSTATION_CONNECT_LOGS_ENV`
   overrides the path) into `BuildConfig.LOGS_*`. Missing → empty → upload off (one AppLog line, button hidden).
@@ -242,7 +248,7 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://172.17.0
   `KdeLog.kt`: logcat unchanged, plus AppLog tag `kde/<tag>` (V/D → D, I → I, W → W, E/wtf → E), no second logcat
   line. `KdeLogFilter` drops/redacts content (run-command output, Bluetooth multiplexer dumps, identity packet,
   notification ticker, shared URL, SMS number; recheck new upstream log calls on merges) and rate-limits 30 lines/tag/min.
-  Only `kde/` errors trigger a periodic upload. Not via a logcat reader: with READ_LOGS granted every app-uid logcat start
+  Only `kde/` errors trigger an upload (`warn`) or count for a periodic one. Not via a logcat reader: with READ_LOGS granted every app-uid logcat start
   needs consent, auto-declined in the background and cached 60 s
 - Debug lines for upstream parts (`Diag.kt`, `Clipboard.kt`, `TrackpadActivity`): per paired device reachable/link
   types/plugin state on change, notification filter decisions mirrored from `NotificationsPlugin.sendNotification`

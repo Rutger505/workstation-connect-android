@@ -13,6 +13,56 @@ object LogUploadLogic {
         START("start"), LINK_CONNECT("link-connect"), LINK_LOST("link-lost"),
         HOTSPOT_ON("hotspot-on"), HOTSPOT_FAIL("hotspot-fail"), UPDATE("update"),
         CRASH("crash"), PERIODIC("periodic"), MANUAL("manual"), SCRCPY_SPIKE("scrcpy-spike"),
+        /** A W/E line was logged ([triggersUpload]). */
+        WARN("warn"),
+    }
+
+    /** Triggers within this window become one upload. */
+    const val DEBOUNCE_MS = 5_000L
+    /** Between two counted attempts, failed ones too (crash excepted), like Fastify's core and the laptop. */
+    const val MIN_INTERVAL_MS = 5 * 60_000L
+    /** Successful counted uploads per rolling 24 h. Failed attempts don't count: offline they would use up the day. */
+    const val DAILY_CAP = 12
+    private const val DAY_MS = 24 * 3_600_000L
+
+    enum class Wait { DEBOUNCE, MIN_INTERVAL, DAILY_CAP }
+
+    /** Periodic uploads have their own clock (and need new lines): not limited, not counted. */
+    fun counted(reasons: Collection<Reason>) = reasons.any { it != Reason.PERIODIC }
+
+    /**
+     * When the pending automatic upload may run. [recent]: epoch ms of earlier successful counted uploads;
+     * [lastAttempt]: the last counted attempt, failed or not.
+     */
+    fun delay(recent: List<Long>, lastAttempt: Long?, reasons: Collection<Reason>, now: Long): Pair<Long, Wait> {
+        var delay = DEBOUNCE_MS to Wait.DEBOUNCE
+        if (!counted(reasons)) return delay
+        val r = recent.filter { now - it < DAY_MS }.sorted()
+        fun later(until: Long, wait: Wait) {
+            if (until - now > delay.first) delay = (until - now) to wait
+        }
+        val last = listOfNotNull(r.lastOrNull(), lastAttempt).maxOrNull()
+        if (last != null && Reason.CRASH !in reasons) later(last + MIN_INTERVAL_MS, Wait.MIN_INTERVAL)
+        // Room again once the oldest counted attempt leaves the window.
+        if (r.size >= DAILY_CAP) later(r[r.size - DAILY_CAP] + DAY_MS, Wait.DAILY_CAP)
+        return delay
+    }
+
+    /** [recent] plus a successful upload at [now], without entries older than the cap window. */
+    fun record(recent: List<Long>, now: Long): List<Long> = (recent.filter { now - it < DAY_MS } + now).sorted()
+
+    /**
+     * A freshly logged line that uploads the log: W/E, except our own upload lines (else a failed upload causes the
+     * next one) and upstream KDE Connect lines below E (chatty at warn).
+     */
+    fun triggersUpload(line: String): Boolean {
+        val p = LogFormat.parse(line)
+        return when {
+            p.level != LogFormat.Level.W && p.level != LogFormat.Level.E -> false
+            p.tag == TAG -> false
+            p.tag?.startsWith(KdeLogFilter.PREFIX) == true -> p.level == LogFormat.Level.E
+            else -> true
+        }
     }
 
     /** Body cap: the newest lines win. */

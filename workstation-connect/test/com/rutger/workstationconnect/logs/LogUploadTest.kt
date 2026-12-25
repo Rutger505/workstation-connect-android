@@ -104,6 +104,37 @@ class LogUploadLogicTest {
     }
 
     @Test
+    fun warnAndErrorLinesTriggerUploads() {
+        assertTrue(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.123 W link: write failed"))
+        assertTrue(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.123 E helper: FAIL startHotspot"))
+        assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.123 I link: laptop connected"))
+        assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.123 D link: frame sent"))
+        assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.124 W upload: warn failed, retried with the next trigger"))
+        assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:11.001 W kde/MdnsDiscovery: Service lost"))
+        assertTrue(LogUploadLogic.triggersUpload("2026-11-23 22:04:11.002 E kde/KDE/LanLinkProvider: Handshake as client failed"))
+        assertFalse(LogUploadLogic.triggersUpload("\tat java.lang.Thread.run(Thread.java:1012)"))
+    }
+
+    @Test
+    fun delays() {
+        val d = { recent: List<Long>, reasons: List<Reason> -> LogUploadLogic.delay(recent, null, reasons, t) }
+        val day = 24 * 3_600_000L
+        assertEquals(LogUploadLogic.DEBOUNCE_MS to LogUploadLogic.Wait.DEBOUNCE, d(emptyList(), listOf(Reason.WARN)))
+        assertEquals(4 * 60_000L to LogUploadLogic.Wait.MIN_INTERVAL, d(listOf(t - 60_000), listOf(Reason.WARN)))
+        assertEquals(LogUploadLogic.DEBOUNCE_MS, d(listOf(t - 60_000), listOf(Reason.CRASH, Reason.WARN)).first)
+        assertEquals(LogUploadLogic.DEBOUNCE_MS, d(listOf(t - 60_000), listOf(Reason.PERIODIC)).first)
+        // Full day: until the oldest one is 24 h old.
+        val full = (1..LogUploadLogic.DAILY_CAP).map { t - day + 3_600_000L * it }
+        assertEquals(3_600_000L to LogUploadLogic.Wait.DAILY_CAP, d(full, listOf(Reason.CRASH)))
+        val old = (0 until LogUploadLogic.DAILY_CAP).map { t - day - it }
+        assertEquals(LogUploadLogic.DEBOUNCE_MS, d(old, listOf(Reason.LINK_LOST)).first)
+        assertEquals(listOf(t), LogUploadLogic.record(old, t))
+        // A failed attempt holds the next one back, but doesn't use up the day.
+        assertEquals(4 * 60_000L to LogUploadLogic.Wait.MIN_INTERVAL, LogUploadLogic.delay(emptyList(), t - 60_000, listOf(Reason.WARN), t))
+        assertEquals(60_000L, LogUploadLogic.delay(listOf(t - 4 * 60_000), t - 3_600_000, listOf(Reason.WARN), t).first)
+    }
+
+    @Test
     fun s3ErrorKeepsOnlyCodeAndMessage() {
         val body = "<Error><Code>SignatureDoesNotMatch</Code><Message>nope</Message>" +
             "<AWSAccessKeyId>AKIDSECRET</AWSAccessKeyId><StringToSign>x</StringToSign></Error>"

@@ -81,12 +81,19 @@ class LinkService : Service() {
     /** Extreme Battery Saver warning; matters while the laptop uses the hotspot or link. */
     private val batterySaver = BatterySaver(this) { Tether.wanted || Tether.hotspotOn || clients.isNotEmpty() }
 
-    /** Every [TICK_MS] while the service runs (WorkManager's minimum is 15 min): Tailscale refresh + periodic log upload. */
+    /** Every [TICK_MS] while the service runs (WorkManager's minimum is 15 min): Tailscale refresh. */
     private val tick = object : Runnable {
         override fun run() {
             refreshTailscale() // backup for a missed VPN callback
-            LogUpload.trigger(Reason.PERIODIC)
             main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    /** Every [UPLOAD_TICK_MS] while the service runs: periodic log upload (W/E lines upload on their own). */
+    private val uploadTick = object : Runnable {
+        override fun run() {
+            LogUpload.trigger(Reason.PERIODIC)
+            main.postDelayed(this, UPLOAD_TICK_MS)
         }
     }
 
@@ -183,6 +190,7 @@ class LinkService : Service() {
         batterySaver.start()
         if (bt.adapter?.isEnabled == true) startServer() else log.i("bluetooth is off: waiting")
         main.postDelayed(tick, TICK_MS)
+        main.postDelayed(uploadTick, UPLOAD_TICK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -194,6 +202,7 @@ class LinkService : Service() {
         log.i("service destroy (${clients.size} client(s) closed)")
         running = false
         main.removeCallbacks(tick)
+        main.removeCallbacks(uploadTick)
         main.removeCallbacks(goneTimeout)
         main.removeCallbacks(shizukuWarning)
         main.removeCallbacks(tailscaleRecheck)
@@ -497,6 +506,7 @@ class LinkService : Service() {
     companion object {
         const val GONE_TIMEOUT_MS = 3 * 60_000L
         const val TICK_MS = 10 * 60_000L
+        const val UPLOAD_TICK_MS = 30 * 60_000L
         const val BACKOFF_MIN_MS = 2_000L
         const val BACKOFF_MAX_MS = 60_000L
         const val SHIZUKU_NOTIFICATION_ID = 7702

@@ -16,19 +16,21 @@ import java.util.concurrent.TimeUnit
 /**
  * AppLog upload to a private S3 bucket (SeaweedFS on cdn.rutgerpronk.com, path-style, SigV4), like the
  * laptop's logs.rs. Only lines since the last successful upload ([KEY_MARKER] = its last line), newest
- * [LogUploadLogic.MAX_BODY]. Triggers within [DEBOUNCE_MS] become one upload, one upload at a time on
- * [exec]. Failure: marker stays, reasons retried with the next trigger. Key: write-only, injected at
+ * [LogUploadLogic.MAX_BODY]. Triggers: events, every W/E line ([AppLog] → [LogUploadLogic.triggersUpload]),
+ * periodic. Within [LogUploadLogic.DEBOUNCE_MS] they become one upload, then the limits of [LogUploadLogic.delay]
+ * ([KEY_RECENT]); one upload at a time on [exec]. Failure: marker stays, reasons retried with the next trigger. Key: write-only, injected at
  * build time (workstation-connect.gradle); empty = upload off.
  */
 object LogUpload {
     private const val HOST = "cdn.rutgerpronk.com"
     private const val BUCKET = "workstation-connect-logs"
     private const val REGION = "us-east-1"
-    private const val DEBOUNCE_MS = 5_000L
     private const val TIMEOUT_MS = 30_000
     private const val PREFS = "workstation-connect-logs"
     private const val KEY_MARKER = "marker"
     private const val KEY_CRASHED = "crashed"
+    private const val KEY_RECENT = "recent"
+    private const val KEY_LAST_ATTEMPT = "last_attempt"
 
     private val creds = SigV4.Credentials(BuildConfig.LOGS_ACCESS_KEY, BuildConfig.LOGS_SECRET_KEY)
     val enabled = creds.access.isNotEmpty() && creds.secret.isNotEmpty()
@@ -52,13 +54,23 @@ object LogUpload {
         trigger(Reason.START)
     }
 
-    /** Upload soon (debounced). Periodic only uploads when there are new lines. Any thread. */
+    /** Upload soon (debounced, limited). Periodic only uploads when there are new lines. Any thread. */
     fun trigger(r: Reason) {
         if (!enabled || !::app.isInitialized) return
         synchronized(pending) {
+            // Already waiting for this reason (a burst of warnings): nothing changes, no line per trigger.
+            if (r in pending && scheduled != null) return
             LogUploadLogic.merge(pending, r)
-            if (scheduled == null) scheduled = exec.schedule(::flush, DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+            schedule(r.key)
         }
+    }
+
+    /** Caller holds [pending]. */
+    private fun schedule(cause: String) {
+        if (scheduled != null) return log.d("$cause: joins the scheduled upload")
+        val (ms, wait) = LogUploadLogic.delay(recent(), lastAttempt(), pending, System.currentTimeMillis())
+        log.d("$cause: upload in ${ms / 1000} s (${wait.name.lowercase()})")
+        scheduled = exec.schedule(::flush, ms, TimeUnit.MILLISECONDS)
     }
 
     /**
@@ -75,13 +87,24 @@ object LogUpload {
         }
     }
 
+    /** exec thread: the timer fired. Still limited (an upload counted meanwhile) → wait again. */
     private fun flush() {
+        val now = System.currentTimeMillis()
         val reasons = synchronized(pending) {
             scheduled = null
+            if (pending.isEmpty()) return
+            if (LogUploadLogic.delay(recent(), lastAttempt(), pending, now).second != LogUploadLogic.Wait.DEBOUNCE) return schedule("still limited")
             pending.toList().also { pending.clear() }
         }
-        if (reasons.isNotEmpty()) attempt(reasons, null, rethrow = false)
+        val counted = LogUploadLogic.counted(reasons)
+        // Failed attempts hold the next one back too: an error loop while offline doesn't retry every few seconds.
+        if (counted) prefs().edit().putLong(KEY_LAST_ATTEMPT, now).apply()
+        val key = attempt(reasons, null, rethrow = false)
+        if (counted && key != null) prefs().edit().putString(KEY_RECENT, LogUploadLogic.record(recent(), now).joinToString(",")).apply()
     }
+
+    private fun recent(): List<Long> = prefs().getString(KEY_RECENT, null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+    private fun lastAttempt(): Long? = prefs().getLong(KEY_LAST_ATTEMPT, 0).takeIf { it > 0 }
 
     /** exec thread only. */
     private fun attempt(reasons: List<Reason>, extra: String?, rethrow: Boolean): String? = try {

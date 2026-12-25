@@ -14,12 +14,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import com.rutger.workstationconnect.LogFormat.Level
+import com.rutger.workstationconnect.logs.LogUpload
+import com.rutger.workstationconnect.logs.LogUploadLogic
 
 /**
  * App log: mirrored to logcat (tag "wsc.<tag>", matching priority), kept in memory (last [MAX] lines, shown in
  * LogActivity) and appended to files/workstation-connect.log (rotated to .1 at [ROTATE_BYTES], so ~2 × that on disk) by one
  * background thread. Survives process death; [init] reloads the tail and writes a "--- app start ---" separator.
  * Line format: [LogFormat] ("yyyy-MM-dd HH:mm:ss.SSS L tag: message"); all levels go to the file and the upload.
+ * Every W/E line (ours, the helper's, upstream's at E) triggers an upload ([LogUploadLogic.triggersUpload]).
  * Before [init] (and in the Shizuku helper process) memory only: the helper hands its lines over via [take]/[forward].
  *
  * Use: `private val log = AppLog.tag("link")`, then `log.d/i/w/e(msg[, throwable])`. Never log secrets or
@@ -96,6 +99,7 @@ object AppLog {
         val f = file
         if (f != null) io.execute { new.forEach { write(f, it) } }
         listeners.forEach { it() }
+        if (new.any(LogUploadLogic::triggersUpload)) LogUpload.trigger(LogUploadLogic.Reason.WARN)
     }
 
     /** Helper process: hands over (and drops) the buffered lines, so the main process can [forward] them. */
