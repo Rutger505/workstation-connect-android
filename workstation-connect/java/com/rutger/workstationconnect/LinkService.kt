@@ -34,7 +34,6 @@ import com.rutger.workstationconnect.logs.LogUpload
 import com.rutger.workstationconnect.logs.LogUploadLogic.Reason
 import com.rutger.workstationconnect.screen.ScreenSession
 import com.rutger.workstationconnect.ui.HomeActivity
-import com.rutger.workstationconnect.update.Updater
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.helpers.NotificationHelper
@@ -82,10 +81,9 @@ class LinkService : Service() {
     /** Extreme Battery Saver warning; matters while the laptop uses the hotspot or link. */
     private val batterySaver = BatterySaver(this) { Tether.wanted || Tether.hotspotOn || clients.isNotEmpty() }
 
-    /** Every [TICK_MS] while the service runs (WorkManager's minimum is 15 min): update check + periodic log upload. */
+    /** Every [TICK_MS] while the service runs (WorkManager's minimum is 15 min): Tailscale refresh + periodic log upload. */
     private val tick = object : Runnable {
         override fun run() {
-            Updater.checkAsync()
             refreshTailscale() // backup for a missed VPN callback
             LogUpload.trigger(Reason.PERIODIC)
             main.postDelayed(this, TICK_MS)
@@ -184,7 +182,7 @@ class LinkService : Service() {
         checkShizuku()
         batterySaver.start()
         if (bt.adapter?.isEnabled == true) startServer() else log.i("bluetooth is off: waiting")
-        main.postDelayed(tick, TICK_MS) // Updater.init already checked at app start
+        main.postDelayed(tick, TICK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
