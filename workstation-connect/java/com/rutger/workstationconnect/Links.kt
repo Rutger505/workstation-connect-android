@@ -2,6 +2,7 @@
 package com.rutger.workstationconnect
 
 import android.content.Context
+import java.lang.reflect.Field
 import java.net.InetAddress
 import java.net.Socket
 import org.kde.kdeconnect.Device
@@ -13,15 +14,18 @@ import org.kde.kdeconnect.helpers.ThreadHelper
 /**
  * KDE Connect links of a [Device]. Upstream keeps them in the private `Device.links` (sorted by
  * provider priority, LAN 20 > Bluetooth 10; sendPacket uses the first that accepts a packet), read
- * here by reflection instead of adding an upstream hook. Recheck the field on upstream merges:
- * if it's gone, [of] logs it once and returns no links.
+ * here by reflection instead of adding an upstream hook. UpstreamContractTest fails when an upstream merge
+ * removes or changes a field; at runtime [of] logs it once and returns no links.
  */
 object Links {
     enum class Via { WIFI, BLUETOOTH, OTHER }
     private val log = AppLog.tag("links")
 
+    internal fun deviceLinksField(): Field = Device::class.java.getDeclaredField("links").apply { isAccessible = true }
+    internal fun lanLinkSocketField(): Field = LanLink::class.java.getDeclaredField("socket").apply { isAccessible = true }
+
     private val field by lazy {
-        runCatching { Device::class.java.getDeclaredField("links").apply { isAccessible = true } }
+        runCatching { deviceLinksField() }
             .onFailure { log.e("Device.links not found, link type/LAN drop disabled (upstream changed?)", it) }
             .getOrNull()
     }
@@ -31,7 +35,7 @@ object Links {
             ?: emptyList<Any>()).filterIsInstance<BaseLink>()
 
     private val lanSocket by lazy {
-        runCatching { LanLink::class.java.getDeclaredField("socket").apply { isAccessible = true } }
+        runCatching { lanLinkSocketField() }
             .onFailure { log.e("LanLink.socket not found, add-by-IP can't match addresses (upstream changed?)", it) }
             .getOrNull()
     }
