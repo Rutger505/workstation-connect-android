@@ -16,9 +16,9 @@ import java.util.concurrent.TimeUnit
 /**
  * AppLog upload to a private S3 bucket (SeaweedFS on cdn.rutgerpronk.com, path-style, SigV4), like the
  * laptop's logs.rs. Only lines since the last successful upload ([KEY_MARKER] = its last line), newest
- * [LogUploadLogic.MAX_BODY]. Triggers: events, every W/E line ([AppLog] → [LogUploadLogic.triggersUpload]),
- * periodic. Within [LogUploadLogic.DEBOUNCE_MS] they become one upload, then the limits of [LogUploadLogic.delay]
- * ([KEY_RECENT]); one upload at a time on [exec]. Failure: marker stays, reasons retried with the next trigger. Key: write-only, injected at
+ * [LogUploadLogic.MAX_BODY]. Triggers: events and our own W/E lines ([AppLog] → [LogUploadLogic.triggersUpload]):
+ * within [LogUploadLogic.DEBOUNCE_MS] they become one upload, then the limits of [LogUploadLogic.delay]
+ * ([KEY_RECENT]). Periodic never waits for those limits ([periodic]). One upload at a time on [exec]. Failure: marker stays, reasons retried with the next trigger. Key: write-only, injected at
  * build time (workstation-connect.gradle); empty = upload off.
  */
 object LogUpload {
@@ -54,15 +54,25 @@ object LogUpload {
         trigger(Reason.START)
     }
 
-    /** Upload soon (debounced, limited). Periodic only uploads when there are new lines. Any thread. */
+    /** Upload soon (debounced, limited); periodic right away, only with new lines. Any thread. */
     fun trigger(r: Reason) {
         if (!enabled || !::app.isInitialized) return
+        if (r == Reason.PERIODIC) return exec.execute(::periodic)
         synchronized(pending) {
             // Already waiting for this reason (a burst of warnings): nothing changes, no line per trigger.
             if (r in pending && scheduled != null) return
             LogUploadLogic.merge(pending, r)
             schedule(r.key)
         }
+    }
+
+    /**
+     * exec thread. Own clock: an upload waiting for the limits (up to 24 h) must not hold this one back. It sends
+     * every line so far, so it covers the waiting reasons too.
+     */
+    private fun periodic() {
+        val waiting = synchronized(pending) { pending.toList().also { pending.clear() } }
+        attempt(listOf(Reason.PERIODIC) + waiting, null, rethrow = false)
     }
 
     /** Caller holds [pending]. */
@@ -96,11 +106,10 @@ object LogUpload {
             if (LogUploadLogic.delay(recent(), lastAttempt(), pending, now).second != LogUploadLogic.Wait.DEBOUNCE) return schedule("still limited")
             pending.toList().also { pending.clear() }
         }
-        val counted = LogUploadLogic.counted(reasons)
         // Failed attempts hold the next one back too: an error loop while offline doesn't retry every few seconds.
-        if (counted) prefs().edit().putLong(KEY_LAST_ATTEMPT, now).apply()
+        prefs().edit().putLong(KEY_LAST_ATTEMPT, now).apply()
         val key = attempt(reasons, null, rethrow = false)
-        if (counted && key != null) prefs().edit().putString(KEY_RECENT, LogUploadLogic.record(recent(), now).joinToString(",")).apply()
+        if (key != null) prefs().edit().putString(KEY_RECENT, LogUploadLogic.record(recent(), now).joinToString(",")).apply()
     }
 
     private fun recent(): List<Long> = prefs().getString(KEY_RECENT, null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
@@ -114,7 +123,7 @@ object LogUpload {
         }
     } catch (e: Exception) {
         log.w("${reasons.joinToString { it.key }} failed, retried with the next trigger", e)
-        synchronized(pending) { reasons.forEach { if (it != Reason.MANUAL) LogUploadLogic.merge(pending, it) } } // next trigger retries
+        synchronized(pending) { LogUploadLogic.retryable(reasons).forEach { LogUploadLogic.merge(pending, it) } } // next trigger retries
         if (rethrow) throw e
         null
     }

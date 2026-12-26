@@ -22,7 +22,7 @@ import com.rutger.workstationconnect.logs.LogUploadLogic
  * LogActivity) and appended to files/workstation-connect.log (rotated to .1 at [ROTATE_BYTES], so ~2 × that on disk) by one
  * background thread. Survives process death; [init] reloads the tail and writes a "--- app start ---" separator.
  * Line format: [LogFormat] ("yyyy-MM-dd HH:mm:ss.SSS L tag: message"); all levels go to the file and the upload.
- * Every W/E line (ours, the helper's, upstream's at E) triggers an upload ([LogUploadLogic.triggersUpload]).
+ * Every W/E line of ours and the helper's triggers an upload ([LogUploadLogic.triggersUpload]).
  * Before [init] (and in the Shizuku helper process) memory only: the helper hands its lines over via [take]/[forward].
  *
  * Use: `private val log = AppLog.tag("link")`, then `log.d/i/w/e(msg[, throwable])`. Never log secrets or
