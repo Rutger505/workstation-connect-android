@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Is this fork behind upstream KDE Connect Android? Prints "merged <tag>" and "latest <tag>".
+# Behind: also the log calls the update adds (upstream-log-calls).
 # Exit 0 = up to date, 1 = behind, 2 = error. Release tags look like v1.37.3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,4 +13,6 @@ latest=$(git tag -l 'v[0-9]*' | grep -E '^v[0-9]+(\.[0-9]+)+$' | sort -V | tail 
 merged=$(git tag -l 'v[0-9]*' --merged HEAD | grep -E '^v[0-9]+(\.[0-9]+)+$' | sort -V | tail -1)
 echo "merged $merged"
 echo "latest $latest"
-[[ "$merged" == "$latest" ]] || exit 1
+[[ "$merged" == "$latest" ]] && exit 0
+workstation-connect/upstream-log-calls "$merged" "$latest" || exit 2
+exit 1

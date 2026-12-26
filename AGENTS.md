@@ -12,7 +12,7 @@ export ANDROID_HOME=~/.local/share/android-sdk JAVA_HOME=/usr/lib/jvm/java-17-op
 ./gradlew -q testDebugUnitTest --tests 'com.rutger.workstationconnect.*'                  # our JVM tests
 ./gradlew -q testDebugUnitTest --tests 'com.rutger.workstationconnect.TailscaleLogicTest' # one class (or .method)
 ./gradlew -q lintDebug              # abortOnError off; CI (.gitlab-ci.yml, upstream's) runs assembleDebug lintDebug testDebugUnitTest
-workstation-connect/upstream-check  # merged vs latest upstream tag, exit 1 = behind
+workstation-connect/upstream-check  # merged vs latest upstream tag + new upstream log calls, exit 1 = behind
 DRY_RUN=1 workstation-connect/publish build/outputs/apk/debug/kdeconnect-android-debug.apk   # its checks; CI does the real one
 ```
 
@@ -35,7 +35,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - `update/`: `Updater` (check, download, PackageInstaller, notification 7705), `UpdateLogic`, `UpdateWorker` (2 h WorkManager), `UpdateReceiver`.
 - `screen/ScreenSession.kt` (cmd 7 → helper `screenOpen` → reply 129). `bluetooth/BluetoothRelease.kt` (cmd 8 → helper `btRelease` → reply 130), `bluetooth/BluetoothTakeover.kt` (+ `BluetoothTakeoverLogic`; phone's connect fails → frame 131 → cmd 9 → helper `btConnect`). `scrcpy/`: helper side `ScreenHost` (listener, auth, relay), `ScreenWire` (pure crypto/framing), `ServerProcess`; spike-only `ScrcpyProbe`/`ScrcpyServer`/`ScrcpySpike`; `assets/scrcpy-server.jar` (v5.0.1 = `ScrcpyProbe.VERSION`).
 - `ui/`: Compose `HomeActivity` (launcher), `LogActivity` (log view, upload, Test buttons), `NotificationFilterActivity`, `ClipboardActivity`; View-based `TrackpadActivity` (+ `SwipeNav`); `HomeRedirect` (upstream MainActivity → us).
-- Build: `workstation-connect.gradle` (version, BuildConfig `UPDATE_URL`/`LOGS_*`, rebrand overlay, manifest strips, source sets); `build-logic/` (included build, `workstation-connect.kdelog` plugin applied in `build.gradle.kts`). `res/xml/` FileProvider paths. Scripts `publish`, `upstream-check`.
+- Build: `workstation-connect.gradle` (version, BuildConfig `UPDATE_URL`/`LOGS_*`, rebrand overlay, manifest strips, source sets); `build-logic/` (included build, `workstation-connect.kdelog` plugin applied in `build.gradle.kts`). `res/xml/` FileProvider paths. Scripts `publish`, `upstream-check`, `upstream-log-calls`.
 - Tests: `workstation-connect/test/` (same packages). Upstream hooks: list in WORKSTATION-CONNECT.md "Layout"; grep `workstation-connect` in `src/main/java` + `AndroidManifest.xml` (our block at the end).
 
 ## Data flow
@@ -56,7 +56,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - **Warning notification**: next free ID (1 status, 7702 Shizuku, 7703 BatterySaver, 7704 Tailscale, 7705 Updater: keep the list in `Updater.kt` current), channel `highpriority`, not ongoing (so NotificationsPlugin forwards it to the laptop), alert once per step, clear on recovery; thresholds/decisions in a `*Logic` with tests.
 - **New feature in general**: Android glue in `Foo.kt`, decisions in pure `FooLogic` (JVM test in `test/`), started from `WorkstationConnect.init` or `LinkService`, AppLog tag, WORKSTATION-CONNECT.md section, issue number `(#N)` in commit subjects.
 - **Trackpad gesture/button**: `TrackpadActivity` (+ pure helper like `SwipeNav`, tested with synthetic events in `SwipeNavTest`); input goes out as upstream mousepad packets (`specialKey` from `KeyListenerView.SpecialKeysMap`).
-- **Upstream merge**: branch `upstream-vX.Y.Z`, `git merge vX.Y.Z`, conflicts only in hooked files (modify/delete on dropped receivers: `git rm` again) → recheck reflection fields, `KeyListenerView` routing, `mpris_keepwatching_key`, mirrored `sendNotification`, new upstream `Log` calls for `KdeLogFilter` → build + tests → PR, merge (never squash).
+- **Upstream merge**: branch `upstream-vX.Y.Z`, `git merge vX.Y.Z`, conflicts only in hooked files (modify/delete on dropped receivers: `git rm` again) → recheck `KeyListenerView` routing, `mpris_keepwatching_key`, mirrored `sendNotification`, new upstream `Log` calls (listed by `upstream-check` before the merge) for `KdeLogFilter` → build + tests → PR, merge (never squash).
 - **Release**: merge to main + push; CI releases it (WORKSTATION-CONNECT.md "Updates"). A new build input outside the listed paths → add it to `.github/workflows/release.yml`.
 
 ## Rules
@@ -68,7 +68,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - App id `com.rutger.workstationconnect` (was `com.rutger.wsconnect`: different app to Android), version `v<n>`, ship the **debug** build (upstream `debug.keystore`, so updates install over each other). Build of a dirty tree = `-dirty`, `WORKSTATION_CONNECT_UPDATE_URL` = `-local`: publish refuses both.
 - **Every push to main that changes the app is a release and an update on Rutger's phone**: merge only checked builds, then check that the release run is green.
 - Logs key never in git (public repo): read at build time from `~/.config/workstation-connect-logs/env`.
-- **Logging**: every change ships with AppLog lines (`AppLog.tag(...)`, never `android.util.Log` in our code): state changes/lifecycle `i`, decisions/skips + frames `d`, failures `w`/`e` with context + throwable (no silent `runCatching`), changes not repeats in loops. Every `w`/`e` uploads the log (limited), every `i` makes the periodic upload run: routine lines are `d`. Never secrets or content (clipboard/notification text, keys, signed URLs).
+- **Logging**: every change ships with AppLog lines (`AppLog.tag(...)`, never `android.util.Log` in our code): state changes/lifecycle `i`, decisions/skips + frames `d`, failures `w`/`e` with context + throwable (no silent `runCatching`), changes not repeats in loops. Every `w`/`e` of ours uploads the log (limited), every `i` makes the periodic upload run: routine lines are `d`. Never secrets or content (clipboard/notification text, keys, signed URLs).
 - **Contracts with the laptop repo** change together: protocol (README + `proto.rs` + `Proto.kt`), screen wire format (README test vector + `screenwire.rs` + `ScreenWire.kt`), log upload (`logs.rs`/`sigv4.rs` + `logs/`).
 - **Docs**: behaviour or hook change → WORKSTATION-CONNECT.md section. Moving/renaming a file, class, AIDL method or notification ID → update the Map/Recipes here in the same change.
 - UI text in our screens is Dutch (hardcoded in Compose); code, docs, commits English. Name: always `workstation-connect`, never `wsconnect` (also in code and prefs; left only in `PrefsMigration.kt`).
@@ -94,7 +94,7 @@ All ours under `workstation-connect/` (`java/com/rutger/workstationconnect/` = `
 - App uid can't `connectto` shell's abstract sockets (SELinux): scrcpy socket is read/relayed in the helper. scrcpy-server refuses other client versions: jar, `ScrcpyProbe.VERSION` and laptop scrcpy must match.
 - Silent update: never use `setAppNotInteractingRequired` (KDE Connect always has traffic) or `setAppNotForegroundRequired` (counts the FGS). Shizuku rebind after MY_PACKAGE_REPLACED untested on a Pixel.
 - Play Protect blocks browser-installed APKs with notification-listener/SMS perms (Rutger turned scanning off); `adb install` is the clean route.
-- Upstream internals read by reflection (`Device.links`, `LanLink.socket` in `Links.kt`) and mirrored logic (`NotificationsPlugin.sendNotification` in `Diag.kt`): recheck on every upstream merge.
+- Upstream internals read by reflection (`Device.links`, `LanLink.socket` in `Links.kt`): `UpstreamContractTest`, add new ones there. Mirrored logic (`NotificationsPlugin.sendNotification` in `Diag.kt`): recheck on every upstream merge.
 - Trackpad: volume keys = mouse buttons only while it's in the foreground (`dispatchKeyEvent` routes them around `KeyListenerView`, whose `onKeyUp` eats every key but BACK). Sideways: 3-finger tap then swipe = "up" (pref `workstation_connect_trackpad`/`up_edge`, activity portrait-locked). Fast 2-finger swipe right/left = back/forward (`SwipeNav`, Alt+Left/Right specialKey: virtual pointer can't swipe, mousepad has no buttons 8/9); fires once, not again on finger lift.
 - Notification IDs collide silently (7703 was reused once): check the list before picking one.
 - Phone side verified on Pixel 9 (Android 17, sdk 37): hotspot on ~2.7 s, off <0.5 s.

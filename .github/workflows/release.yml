@@ -11,6 +11,7 @@ on:
       - "!workstation-connect/test/**"
       - "!workstation-connect/publish"
       - "!workstation-connect/upstream-check"
+      - "!workstation-connect/upstream-log-calls"
       - gradle/**
       - "*.kts"
       - gradle.properties

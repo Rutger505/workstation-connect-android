@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Log calls KDE Connect Android adds or changes between two tags: upstream-log-calls <from> <to>.
+
+Everything upstream logs ends up in our log upload unless KdeLogFilter drops or redacts it, so read these
+for private content (messages, URLs, phone numbers, file names) before merging.
+"""
+import re
+import subprocess
+import sys
+from collections import Counter
+
+SRC = "src/main/java/org/kde/kdeconnect"
+CALL = re.compile(r"\bLog\.(?:v|d|i|w|e|wtf|println)\s*\(")
+MAX_CALL = 1000
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def files(tag, paths):
+    listed = set(git("ls-tree", "-r", "--name-only", tag, "--", SRC).splitlines())
+    return [p for p in paths if p in listed]
+
+
+def calls(source):
+    for m in CALL.finditer(source):
+        depth, quoted, i = 1, False, m.end()
+        while i < len(source) and depth and i - m.start() < MAX_CALL:
+            c = source[i]
+            if c == "\\":
+                i += 1
+            elif c == '"':
+                quoted = not quoted
+            elif not quoted:
+                depth += (c == "(") - (c == ")")
+            i += 1
+        yield " ".join(source[m.start():i].split())
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    old, new = sys.argv[1:]
+    changed = git("diff", "--no-renames", "--name-only", old, new, "--", SRC).splitlines()
+    # Files the fork deleted don't come back with a merge
+    ours = set(git("ls-tree", "-r", "--name-only", "HEAD", "--", SRC).splitlines())
+    before_files = files(old, changed)
+    dropped = set(before_files) - ours
+    known = Counter(c for p in before_files for c in calls(git("show", f"{old}:{p}")))
+    added = []
+    for p in files(new, changed):
+        for c in calls(git("show", f"{new}:{p}")):
+            if known[c]:
+                known[c] -= 1
+            elif p not in dropped:
+                added.append(f"  {p.removeprefix(SRC + '/')}: {c}")
+    print(f"new or changed upstream log calls {old}..{new}: {len(added)}"
+          + (" (private content? add a rule to KdeLogFilter)" if added else ""))
+    print("\n".join(added), end="\n" if added else "")
+
+
+main()

@@ -27,16 +27,12 @@ object LogUploadLogic {
 
     enum class Wait { DEBOUNCE, MIN_INTERVAL, DAILY_CAP }
 
-    /** Periodic uploads have their own clock (and need new lines): not limited, not counted. */
-    fun counted(reasons: Collection<Reason>) = reasons.any { it != Reason.PERIODIC }
-
     /**
-     * When the pending automatic upload may run. [recent]: epoch ms of earlier successful counted uploads;
-     * [lastAttempt]: the last counted attempt, failed or not.
+     * When the pending automatic upload may run (periodic ones are never pending: not limited, not counted).
+     * [recent]: epoch ms of earlier successful counted uploads; [lastAttempt]: the last counted attempt, failed or not.
      */
     fun delay(recent: List<Long>, lastAttempt: Long?, reasons: Collection<Reason>, now: Long): Pair<Long, Wait> {
         var delay = DEBOUNCE_MS to Wait.DEBOUNCE
-        if (!counted(reasons)) return delay
         val r = recent.filter { now - it < DAY_MS }.sorted()
         fun later(until: Long, wait: Wait) {
             if (until - now > delay.first) delay = (until - now) to wait
@@ -53,14 +49,15 @@ object LogUploadLogic {
 
     /**
      * A freshly logged line that uploads the log: W/E, except our own upload lines (else a failed upload causes the
-     * next one) and upstream KDE Connect lines below E (chatty at warn).
+     * next one) and upstream KDE Connect lines (routine network errors at E used up the daily cap): those wait for
+     * the periodic upload ([hasNewLines]).
      */
     fun triggersUpload(line: String): Boolean {
         val p = LogFormat.parse(line)
         return when {
             p.level != LogFormat.Level.W && p.level != LogFormat.Level.E -> false
             p.tag == TAG -> false
-            p.tag?.startsWith(KdeLogFilter.PREFIX) == true -> p.level == LogFormat.Level.E
+            p.tag?.startsWith(KdeLogFilter.PREFIX) == true -> false
             else -> true
         }
     }
@@ -128,10 +125,11 @@ object LogUploadLogic {
         return "[… $start older bytes cut]\n" + String(bytes, start, bytes.size - start)
     }
 
-    /** Merges a reason into the pending list: periodic only when alone, no duplicates. */
+    /** Reasons of a failed upload to keep pending: manual is the user's to repeat, periodic comes back by itself. */
+    fun retryable(reasons: List<Reason>): List<Reason> = reasons.filter { it != Reason.MANUAL && it != Reason.PERIODIC }
+
+    /** Merges a reason into the pending list, no duplicates. */
     fun merge(pending: MutableList<Reason>, r: Reason) {
-        if (r == Reason.PERIODIC && pending.isNotEmpty()) return
-        pending.remove(Reason.PERIODIC)
         if (r !in pending) pending.add(r)
     }
 }

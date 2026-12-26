@@ -111,7 +111,7 @@ class LogUploadLogicTest {
         assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.123 D link: frame sent"))
         assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:09.124 W upload: warn failed, retried with the next trigger"))
         assertFalse(LogUploadLogic.triggersUpload("2026-11-23 22:04:11.001 W kde/MdnsDiscovery: Service lost"))
-        assertTrue(LogUploadLogic.triggersUpload("2026-11-23 22:04:11.002 E kde/KDE/LanLinkProvider: Handshake as client failed"))
+        assertFalse(LogUploadLogic.triggersUpload("2026-12-26 12:45:10.002 E kde/LanLink: Socket for payload in packet kdeconnect.notification timed out."))
         assertFalse(LogUploadLogic.triggersUpload("\tat java.lang.Thread.run(Thread.java:1012)"))
     }
 
@@ -122,7 +122,6 @@ class LogUploadLogicTest {
         assertEquals(LogUploadLogic.DEBOUNCE_MS to LogUploadLogic.Wait.DEBOUNCE, d(emptyList(), listOf(Reason.WARN)))
         assertEquals(4 * 60_000L to LogUploadLogic.Wait.MIN_INTERVAL, d(listOf(t - 60_000), listOf(Reason.WARN)))
         assertEquals(LogUploadLogic.DEBOUNCE_MS, d(listOf(t - 60_000), listOf(Reason.CRASH, Reason.WARN)).first)
-        assertEquals(LogUploadLogic.DEBOUNCE_MS, d(listOf(t - 60_000), listOf(Reason.PERIODIC)).first)
         // Full day: until the oldest one is 24 h old.
         val full = (1..LogUploadLogic.DAILY_CAP).map { t - day + 3_600_000L * it }
         assertEquals(3_600_000L to LogUploadLogic.Wait.DAILY_CAP, d(full, listOf(Reason.CRASH)))
@@ -151,13 +150,16 @@ class LogUploadLogicTest {
     @Test
     fun mergesReasons() {
         val p = mutableListOf<Reason>()
-        LogUploadLogic.merge(p, Reason.PERIODIC)
-        assertEquals(listOf(Reason.PERIODIC), p)
         LogUploadLogic.merge(p, Reason.LINK_LOST)
         LogUploadLogic.merge(p, Reason.LINK_LOST)
-        LogUploadLogic.merge(p, Reason.PERIODIC)
         assertEquals(listOf(Reason.LINK_LOST), p)
         LogUploadLogic.merge(p, Reason.START)
         assertEquals(listOf(Reason.LINK_LOST, Reason.START), p)
+    }
+
+    @Test
+    fun failedPeriodicKeepsOnlyTheReasonsItCarried() {
+        assertEquals(listOf(Reason.WARN), LogUploadLogic.retryable(listOf(Reason.PERIODIC, Reason.WARN)))
+        assertEquals(emptyList<Reason>(), LogUploadLogic.retryable(listOf(Reason.MANUAL)))
     }
 }
