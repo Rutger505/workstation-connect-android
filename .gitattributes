@@ -1,1 +1,4 @@
 *.bat text eol=crlf
+
+# Upstream KDE Connect code, kept out of the GitHub language stats
+/src/** linguist-vendored
