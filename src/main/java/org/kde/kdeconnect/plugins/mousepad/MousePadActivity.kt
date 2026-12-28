@@ -6,6 +6,10 @@
 
 package org.kde.kdeconnect.plugins.mousepad
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.content.SharedPreferences
 import android.hardware.Sensor
@@ -58,6 +62,7 @@ class MousePadActivity :
     private var gyroEnabled: Boolean = false
     private var doubleTapDragEnabled: Boolean = false
     private var gyroscopeSensitivity: Int = 100
+    private var fingerDown: Boolean = false
     private var isScrolling: Boolean = false
     private var accumulatedDistanceX: Double = 0.0
     private var accumulatedDistanceY: Double = 0.0
@@ -104,6 +109,8 @@ class MousePadActivity :
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (fingerDown && !dragging) return
+
         val values = event.values
 
         var x = -values[2] * 70 * (gyroscopeSensitivity / 100.0f)
@@ -137,7 +144,11 @@ class MousePadActivity :
         plugin = KdeConnect.getInstance().getDevicePlugin<MousePadPlugin>(intent.getStringExtra(EXTRA_DEVICE_ID))
             ?: return finish()
         binding.root.addDeviceDisconnectedOverlay(plugin.device)
-        supportActionBar?.subtitle = plugin.device.name
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                plugin.device.nameFlow.collect { supportActionBar?.subtitle = it }
+            }
+        }
 
         window.decorView.isHapticFeedbackEnabled = true
 
@@ -265,6 +276,14 @@ class MousePadActivity :
             }
             else -> super.onOptionsItemSelected(item)
         }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> fingerDown = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fingerDown = false
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -505,8 +524,9 @@ class MousePadActivity :
     }
 
     private fun showCompose() {
-        val intent = Intent(this, ComposeSendActivity::class.java)
-        intent.putExtra(ComposeSendActivity.EXTRA_DEVICE_ID, plugin.device.deviceId)
+        val intent = Intent(this, ComposeSendActivity::class.java).apply {
+            putExtra(ComposeSendActivity.EXTRA_DEVICE_ID, plugin.device.deviceId)
+        }
         startActivity(intent)
     }
 

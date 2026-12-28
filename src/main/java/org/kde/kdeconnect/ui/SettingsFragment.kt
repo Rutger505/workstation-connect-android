@@ -136,7 +136,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
         onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _: Preference?, new: Any? ->
             if (new is String) {
+                val wasBlack = ThemeUtil.isBlack
                 applyTheme(new)
+                // Night mode alone doesn't change between Dark and Black, so redraw with the new colors
+                if (wasBlack != ThemeUtil.isBlack) activity?.recreate()
             }
             true
         }
@@ -147,9 +150,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
             setTitle(R.string.setting_persistent_notification_oreo)
             setSummary(R.string.setting_persistent_notification_description)
             onPreferenceClickListener = Preference.OnPreferenceClickListener {
-                val intent = Intent()
-                intent.setAction("android.settings.APP_NOTIFICATION_SETTINGS")
-                intent.putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
+                val intent = Intent().apply {
+                    action = "android.settings.APP_NOTIFICATION_SETTINGS"
+                    putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
+                }
                 context.startActivity(intent)
                 true
             }

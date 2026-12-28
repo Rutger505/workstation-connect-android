@@ -41,10 +41,10 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "org.kde.kdeconnect_tp"
-        minSdk = 23
+        minSdk = 23 // https://apilevels.com/
         targetSdk = 37
-        versionCode = 13706
-        versionName = "1.37.6"
+        versionCode = 13708
+        versionName = "1.37.8"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures {
