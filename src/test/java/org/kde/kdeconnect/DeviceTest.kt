@@ -273,4 +273,44 @@ class DeviceTest {
 
         verify(exactly = 1) { pairingCallback.unpaired(device) }
     }
+
+    // workstation-connect: a link that arrives while the old one is being removed must be able to send
+    @Test
+    fun testLinkAddedWhileRemovingOldLinkCanSend() {
+        fun link(): LanLink {
+            val linkProvider = mockk<LanLinkProvider>()
+            every { linkProvider.name } returns "LanLinkProvider"
+            every { linkProvider.priority } returns 20
+            val link = mockk<LanLink>(relaxed = true)
+            every { link.linkProvider } returns linkProvider
+            every { link.deviceInfo } returns DeviceInfo.loadFromSettings(context, "testDevice")
+            every { link.sendPacket(any(), any(), any()) } answers {
+                secondArg<Device.SendPacketStatusCallback>().onSuccess()
+                true
+            }
+            return link
+        }
+
+        val device = Device(context, "testDevice")
+        val oldLink = link()
+        val newLink = link()
+        device.addLink(oldLink)
+        var reconnected = false
+        device.addPluginsChangedListener {
+            if (!device.isReachable && !reconnected) {
+                reconnected = true
+                device.addLink(newLink)
+            }
+        }
+        device.removeLink(oldLink)
+        Assert.assertTrue(reconnected)
+        Assert.assertTrue(device.isReachable)
+
+        val result = java.util.concurrent.CompletableFuture<Throwable?>()
+        device.sendPacket(NetworkPacket("kdeconnect.ping"), object : Device.SendPacketStatusCallback() {
+            override fun onSuccess() { result.complete(null) }
+            override fun onFailure(e: Throwable) { result.complete(e) }
+        })
+        Assert.assertNull(result.get(5, java.util.concurrent.TimeUnit.SECONDS))
+    }
 }

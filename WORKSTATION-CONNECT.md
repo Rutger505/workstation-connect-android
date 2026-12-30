@@ -27,6 +27,9 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
     (one ongoing notification, ID 1, shared with `LinkService`: title KDE Connect status, text laptop link, upstream's actions)
   - `src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt`: `updateCustomDevicesList` adds `Tailscale.laptopAddresses`,
     its pref listener also fires on `Tailscale.PREF_KEY` (see "Tailscale")
+  - `src/main/java/org/kde/kdeconnect/Device.kt`: bug fix, not a hook: `addLink`/`removeLink` agree under one lock on whether the
+    send coroutine stays. Before, a link that arrived while the old one was being removed got none: "connected", but nothing
+    was sent until the next full disconnect ("Device disconnected, packet … not sent"). Test at the end of `DeviceTest`; drop both once upstream has it
 - No hook, but upstream internals read by reflection: `Device.links` (private) in `workstation-connect/.../Links.kt` (link type on Home,
   dropping the laptop's LAN link on `CMD_NET_CHANGED`) and `LanLink.socket` (remote address, add-by-IP). `UpstreamContractTest` is red when an upstream merge breaks one
 - No hook, upstream class reused as-is: `KeyListenerView` (trackpad keyboard: IME → mousepad key packets). `TrackpadActivity.dispatchKeyEvent`

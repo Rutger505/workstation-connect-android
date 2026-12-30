@@ -348,11 +348,12 @@ class Device private constructor(
                     }
                 }
             }
+            // workstation-connect: under the lock, so removeLink() can't stop the sender this link relies on
+            links.add(link)
         }
         failUnsentPackets(unsent)
 
         // FilesHelper.LogOpenFileCount();
-        links.add(link)
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             // sorting CopyOnWriteArrayList is not supported in SDK < 26 (throws UnsupportedOperationException)
@@ -392,9 +393,15 @@ class Device private constructor(
         if (links.isEmpty()) {
             reloadPluginsFromSettings()
             val unsent = synchronized(sendChannel) {
-                sendCoroutine?.cancel(CancellationException("Device disconnected"))
-                sendCoroutine = null
-                drainSendChannel()
+                // workstation-connect: a new link can arrive while the plugins reload, it needs the sender
+                if (links.isEmpty()) {
+                    sendCoroutine?.cancel(CancellationException("Device disconnected"))
+                    sendCoroutine = null
+                    drainSendChannel()
+                } else {
+                    Log.i("KDE/Device", "removeLink: $name got a new link meanwhile, still sending")
+                    emptyList()
+                }
             }
             failUnsentPackets(unsent)
         }
