@@ -27,6 +27,8 @@ notifications, clipboard, files). Laptop side: [Rutger505/workstation-connect](h
     (one ongoing notification, ID 1, shared with `LinkService`: title KDE Connect status, text laptop link, upstream's actions)
   - `src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt`: `updateCustomDevicesList` adds `Tailscale.laptopAddresses`,
     its pref listener also fires on `Tailscale.PREF_KEY` (see "Tailscale")
+  - `src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt`: `sendNotification` sends with
+    `NotificationTrace.callback` (see "Log upload")
   - `src/main/java/org/kde/kdeconnect/Device.kt`: bug fix, not a hook: `addLink`/`removeLink` agree under one lock on whether the
     send coroutine stays. Before, a link that arrived while the old one was being removed got none: "connected", but nothing
     was sent until the next full disconnect ("Device disconnected, packet … not sent"). Test at the end of `DeviceTest`; drop both once upstream has it
@@ -255,6 +257,9 @@ commit, dropped afterwards) with `WORKSTATION_CONNECT_UPDATE_URL=http://172.17.0
   notification ticker, shared URL, SMS number; new upstream log calls: `upstream-check`) and rate-limits 30 lines/tag/min.
   Only `kde/` errors count as new lines for a periodic upload, none trigger one. Not via a logcat reader: with READ_LOGS granted every app-uid logcat start
   needs consent, auto-declined in the background and cached 60 s
+- `NotificationTrace.kt`: per notification `notif: sent: id=… app=… to=<computer> [silent] at_ms=…` once it's written to the link,
+  or the warning `not sent: …`. The computer logs the same id when its popup shows (laptop README "Log upload"), so a lost one can
+  be found. id = hash of Android's notification key, twin of `trace_id` in the laptop's `notif_trace.rs` (same test value on both sides)
 - Debug lines for upstream parts (`Diag.kt`, `Clipboard.kt`, `TrackpadActivity`): per paired device reachable/link
   types/plugin state on change, notification filter decisions mirrored from `NotificationsPlugin.sendNotification`
   (keep in sync on upstream merges), clipboard sent/received/skipped-sensitive + READ_LOGS state, trackpad

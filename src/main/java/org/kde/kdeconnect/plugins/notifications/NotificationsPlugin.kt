@@ -309,7 +309,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
                 }
             }
         }
-        device.sendPacket(np)
+        device.sendPacket(np, com.rutger.workstationconnect.NotificationTrace.callback(device, key, packageName, isSilent)) // workstation-connect
     }
 
     private fun extractText(notification: Notification): String? {
